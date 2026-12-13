@@ -51,6 +51,24 @@ public class ResultListTest
 			1, loadRequests.get());
 	}
 
+	@Test
+	public void startingANewQueryResetsTheListToTheTop()
+	{
+		ResultList resultList = createResultList();
+		resultList.render(fiftyItems(), 0, Collections.emptySet(), false, true);
+		resultList.setSize(225, 360);
+		layoutChildren(resultList);
+		resultList.setLoading(true);
+
+		javax.swing.JScrollBar scrollbar = resultList.getScrollPane().getVerticalScrollBar();
+		scrollbar.setValue(scrollbar.getMaximum() - scrollbar.getVisibleAmount());
+		assertTrue(scrollbar.getValue() > 0);
+
+		resultList.showSkeletons();
+
+		assertEquals("A changed filter should start at the beginning of the new list", 0, scrollbar.getValue());
+	}
+
 	private static ResultList createResultList()
 	{
 		return new ResultList(GpPilotClient.Tab.FLIPS, new GpPilotTheme(), null, (itemId, include) -> { });

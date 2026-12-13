@@ -286,7 +286,9 @@ public final class GpPilotPanel extends PluginPanel
 			body.add(state.bannerSlot, BorderLayout.NORTH);
 			body.add(state.results, BorderLayout.CENTER);
 			page.add(body, BorderLayout.CENTER);
-			state.results.setLoadMoreAction(() -> refreshCurrent(false, true));
+			state.results.setLoadMoreAction(() -> {
+				if (selected == tab) refreshCurrent(false, true);
+			});
 			tabPages.add(page, tab.name());
 		}
 		tabPages.add(slotsTab, GpPilotClient.Tab.SLOTS.name());

@@ -151,6 +151,7 @@ public final class ResultList extends JPanel
 	public void showSkeletons()
 	{
 		hasMore = false;
+		loadMorePending = false;
 		cards.setLayout(new BoxLayout(cards, BoxLayout.Y_AXIS));
 		cards.setPreferredSize(null);
 		cards.removeAll();
@@ -162,6 +163,7 @@ public final class ResultList extends JPanel
 			if (i < 5) cards.add(Box.createRigidArea(new Dimension(0, theme.CARD_GAP)));
 		}
 		loadMore.setVisible(false);
+		scrollPane.getVerticalScrollBar().setValue(0);
 		revalidate();
 		repaint();
 	}

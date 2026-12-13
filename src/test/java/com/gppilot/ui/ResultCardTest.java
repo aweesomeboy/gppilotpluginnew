@@ -3,8 +3,13 @@ package com.gppilot.ui;
 import com.gppilot.api.GpPilotClient;
 import com.gppilot.api.dto.FlipItem;
 import com.gppilot.api.dto.FluxItem;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Insets;
+import java.awt.Point;
+import javax.swing.JLabel;
+import javax.swing.SwingUtilities;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -23,6 +28,36 @@ public class ResultCardTest
 	@Test
 	public void expandedFluxCardAllocatesEnoughHeightForAllDetails()
 	{
+		ResultCard card = new ResultCard(fluxItem(), GpPilotClient.Tab.FLUX, new GpPilotTheme(),
+			null, 0, false, null, ignored -> { });
+		card.setExpanded(true);
+
+		Dimension detailsSize = card.getComponent(1).getPreferredSize();
+		Insets insets = card.getInsets();
+		assertTrue("Expanded details must fit inside the card",
+			card.getPreferredSize().height >= detailsSize.height + insets.top + insets.bottom);
+	}
+
+	@Test
+	public void expandedPriceValuesStayWithinTheNarrowPanelWidth()
+	{
+		ResultCard card = new ResultCard(fluxItem(), GpPilotClient.Tab.FLUX, new GpPilotTheme(),
+			null, 0, false, null, ignored -> { });
+		card.setExpanded(true);
+		assertTrue("Card width should be supplied by the panel instead of overflowing",
+			card.getPreferredSize().width < 1000);
+
+		card.setSize(225, card.getPreferredSize().height);
+		layoutChildren(card);
+		JLabel buyPrice = findLabel(card, "100 gp");
+		assertNotNull(buyPrice);
+		Point location = SwingUtilities.convertPoint(buyPrice.getParent(), buyPrice.getLocation(), card);
+		assertTrue("Expanded price value should remain inside the visible card",
+			location.x + buyPrice.getWidth() <= card.getWidth());
+	}
+
+	private static FluxItem fluxItem()
+	{
 		FluxItem item = new FluxItem();
 		item.name = "Opal";
 		item.instantBuyPrice = 100L;
@@ -34,14 +69,32 @@ public class ResultCardTest
 		item.priceChangePercent = 1.2;
 		item.volumeSpike = 1.5;
 		item.volume5m = 500L;
+		return item;
+	}
 
-		ResultCard card = new ResultCard(item, GpPilotClient.Tab.FLUX, new GpPilotTheme(),
-			null, 0, false, null, ignored -> { });
-		card.setExpanded(true);
+	private static JLabel findLabel(Container parent, String text)
+	{
+		for (Component child : parent.getComponents())
+		{
+			if (child instanceof JLabel && text.equals(((JLabel) child).getText()))
+			{
+				return (JLabel) child;
+			}
+			if (child instanceof Container)
+			{
+				JLabel label = findLabel((Container) child, text);
+				if (label != null) return label;
+			}
+		}
+		return null;
+	}
 
-		Dimension detailsSize = card.getComponent(1).getPreferredSize();
-		Insets insets = card.getInsets();
-		assertTrue("Expanded details must fit inside the card",
-			card.getPreferredSize().height >= detailsSize.height + insets.top + insets.bottom);
+	private static void layoutChildren(Container parent)
+	{
+		parent.doLayout();
+		for (Component child : parent.getComponents())
+		{
+			if (child instanceof Container) layoutChildren((Container) child);
+		}
 	}
 }

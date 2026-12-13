@@ -88,7 +88,7 @@ public final class ResultCard extends JPanel
 		setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		setBorder(BorderFactory.createEmptyBorder(theme.CARD_PADDING, theme.CARD_PADDING,
 			theme.CARD_PADDING, theme.CARD_PADDING));
-		setPreferredSize(new Dimension(Integer.MAX_VALUE, theme.CARD_HEIGHT));
+		setPreferredSize(new Dimension(0, theme.CARD_HEIGHT));
 		setMinimumSize(new Dimension(0, theme.CARD_HEIGHT));
 		setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
 		icon.setPreferredSize(new Dimension(theme.ICON_SIZE, theme.ICON_SIZE));
@@ -234,7 +234,7 @@ public final class ResultCard extends JPanel
 			Insets padding = getInsets();
 			height = Math.max(height, details.getPreferredSize().height + padding.top + padding.bottom);
 		}
-		setPreferredSize(new Dimension(Integer.MAX_VALUE, height));
+		setPreferredSize(new Dimension(0, height));
 		setMinimumSize(new Dimension(0, height));
 		setMaximumSize(new Dimension(Integer.MAX_VALUE, height));
 		installHandlers(this);

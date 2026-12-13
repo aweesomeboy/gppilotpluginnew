@@ -43,6 +43,7 @@ src/test/resources/
 7. Pull request #1 merged the complete plugin, #2 merged the filter layout fix, and #3 merged the documentation cleanup. All merged on 2026-12-13.
 8. Organized this Copilot-specific project history in `COPILOT_README.md`, removed the obsolete handoff file and the empty screenshot placeholder, and confirmed that the Java source packages are already grouped by responsibility.
 9. A later screenshot showed expanded Flux card details overlapping. `ResultCard` now derives expanded card height from the actual detail content and keeps the expanded minimum height in sync. `ResultCardTest` covers a full Flux detail set.
+10. The next screenshot showed expanded price values outside the narrow side panel. `ResultCard` had an `Integer.MAX_VALUE` preferred width, which pushed the right-hand value column off-screen. Its preferred width now defers to the viewport while its maximum width still permits stretching; a regression test checks visible price bounds at panel width.
 
 ## Validation and environment notes
 

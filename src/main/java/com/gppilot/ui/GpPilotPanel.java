@@ -53,7 +53,14 @@ public final class GpPilotPanel extends PluginPanel
 	private final HeaderBar header;
 	private final JPanel tabButtons = new JPanel(new GridLayout(1, 5, 0, 0));
 	private final JPanel tabPages = new JPanel(new CardLayout());
-	private final JPanel toolbarSlot = new JPanel(new BorderLayout());
+	private final JPanel toolbarSlot = new JPanel(new BorderLayout())
+	{
+		@Override
+		public Dimension getMaximumSize()
+		{
+			return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+		}
+	};
 	private final Map<GpPilotClient.Tab, TabState> states = new EnumMap<>(GpPilotClient.Tab.class);
 	private final Map<GpPilotClient.Tab, PanelTab> buttons = new EnumMap<>(GpPilotClient.Tab.class);
 	private final Set<String> unseen = new LinkedHashSet<>();

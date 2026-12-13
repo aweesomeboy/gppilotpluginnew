@@ -15,6 +15,7 @@ import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -227,8 +228,14 @@ public final class ResultCard extends JPanel
 		{
 			details.add(expandedDetails(), BorderLayout.SOUTH);
 		}
-		int height = theme.CARD_HEIGHT + (expanded ? 104 : 0) + (alert ? 16 : 0);
+		int height = theme.CARD_HEIGHT + (alert ? 16 : 0);
+		if (expanded)
+		{
+			Insets padding = getInsets();
+			height = Math.max(height, details.getPreferredSize().height + padding.top + padding.bottom);
+		}
 		setPreferredSize(new Dimension(Integer.MAX_VALUE, height));
+		setMinimumSize(new Dimension(0, height));
 		setMaximumSize(new Dimension(Integer.MAX_VALUE, height));
 		installHandlers(this);
 		revalidate();

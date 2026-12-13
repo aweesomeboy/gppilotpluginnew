@@ -16,9 +16,9 @@ public final class GpPilotTheme
 	public static final Color LOGO_BOTTOM = new Color(184, 110, 0);
 	public static final Color TAB_HIGHLIGHT = new Color(255, 176, 0, 12);
 	public static final Color SHADOW = Color.BLACK;
-	public static final Color CHAT_PREFIX = new Color(255, 140, 0);
-	public static final Color CHAT_PRIMARY = new Color(255, 140, 0);
-	public static final Color CHAT_SECONDARY = new Color(255, 140, 0);
+	public static final Color CHAT_PREFIX = Color.BLACK;
+	public static final Color CHAT_PRIMARY = Color.BLACK;
+	public static final Color CHAT_SECONDARY = Color.BLACK;
 	public static final Color BADGE_TEXT = Color.BLACK;
 	public static final Color HEADER_TOP = new Color(47, 47, 47);
 	public static final Color HEADER_BOTTOM = new Color(40, 40, 40);

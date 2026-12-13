@@ -8,10 +8,6 @@ GpPilot is a desktop RuneLite side panel for informational Grand Exchange data:
 - **Slots** — compare your locally read GE offers with public prices (opt-in).
 - **Alerts** — optionally poll for flip, alch, dump, and pump alerts and show desktop/chat notifications.
 
-## Screenshot
-
-Screenshot placeholder — add an in-client capture after manually verifying the panel.
-
 ## Data source and privacy
 
 Market data comes from the RuneScape Wiki through the GpPilot public API at `https://gppilot.lovable.app`. Requests contain only selected filters and alert criteria. GpPilot does not transmit a player's RSN, account hash, bank, or location. Requests to the third-party API reveal the requester's IP address; auto-refresh, alert polling, and the slot tracker are opt-in.

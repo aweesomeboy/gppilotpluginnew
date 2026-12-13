@@ -71,6 +71,7 @@ public final class SlotTrackerService
 	private volatile ScheduledFuture<?> pollSchedule;
 	private volatile ScheduledFuture<?> refreshSoon;
 	private volatile boolean stopped;
+	private volatile View publishedView;
 
 	public SlotTrackerService(Client client, ItemManager itemManager, GpPilotConfig config, ScheduledExecutorService executor,
 		GpPilotClient api, ConfigManager configManager, Gson gson, Notifier notifier,
@@ -137,7 +138,8 @@ public final class SlotTrackerService
 
 	public View getView()
 	{
-		return createView();
+		View current = publishedView;
+		return current == null ? createView() : current;
 	}
 
 	public void onLogin()
@@ -404,6 +406,7 @@ public final class SlotTrackerService
 	private void publish()
 	{
 		View view = createView();
+		publishedView = view;
 		SwingUtilities.invokeLater(() -> {
 			if (!stopped) onUpdate.accept(view);
 		});

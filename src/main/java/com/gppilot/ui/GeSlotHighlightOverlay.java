@@ -1,0 +1,176 @@
+package com.gppilot.ui;
+
+import com.gppilot.GpPilotPlugin;
+import com.gppilot.slots.SlotTrackerService;
+import com.gppilot.slots.SlotTrackerService.SlotDisplay;
+import com.gppilot.slots.SlotTrackerService.View;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.Point;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.widgets.Widget;
+import net.runelite.client.ui.overlay.Overlay;
+import net.runelite.client.ui.overlay.OverlayLayer;
+
+public final class GeSlotHighlightOverlay extends Overlay
+{
+	private static final int[] SLOT_WIDGETS = {
+		InterfaceID.GeOffers.INDEX_0,
+		InterfaceID.GeOffers.INDEX_1,
+		InterfaceID.GeOffers.INDEX_2,
+		InterfaceID.GeOffers.INDEX_3,
+		InterfaceID.GeOffers.INDEX_4,
+		InterfaceID.GeOffers.INDEX_5,
+		InterfaceID.GeOffers.INDEX_6,
+		InterfaceID.GeOffers.INDEX_7
+	};
+
+	private final Client client;
+	private final SlotTrackerService slotTrackerService;
+	private final GpPilotTheme theme;
+	private int cachedGameCycle = Integer.MIN_VALUE;
+	private boolean geOpen;
+	private SlotDisplay hoveredSlot;
+	private View currentView;
+	private List<SlotBounds> slotBounds = Collections.emptyList();
+
+	public GeSlotHighlightOverlay(GpPilotPlugin plugin, Client client,
+		SlotTrackerService slotTrackerService, GpPilotTheme theme)
+	{
+		super(plugin);
+		this.client = client;
+		this.slotTrackerService = slotTrackerService;
+		this.theme = theme;
+		setLayer(OverlayLayer.ABOVE_WIDGETS);
+		setPriority(PRIORITY_MED);
+	}
+
+	@Override
+	public Dimension render(Graphics2D graphics)
+	{
+		refreshState();
+		if (!geOpen)
+		{
+			return null;
+		}
+
+		Graphics2D g = (Graphics2D) graphics.create();
+		try
+		{
+			for (SlotBounds slot : slotBounds)
+			{
+				if (slot.display.offer == null)
+				{
+					continue;
+				}
+
+				Color status = theme.slotStatusColor(slot.display.status);
+				Rectangle bounds = slot.bounds;
+				g.setColor(withAlpha(status, 28));
+				g.fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, 5, 5);
+				g.setColor(withAlpha(status, 190));
+				g.setStroke(new BasicStroke(1.5f));
+				g.drawRoundRect(bounds.x, bounds.y, bounds.width - 1, bounds.height - 1, 5, 5);
+			}
+		}
+		finally
+		{
+			g.dispose();
+		}
+		return null;
+	}
+
+	void refreshState()
+	{
+		int gameCycle = client.getGameCycle();
+		if (gameCycle == cachedGameCycle)
+		{
+			return;
+		}
+		cachedGameCycle = gameCycle;
+		geOpen = false;
+		hoveredSlot = null;
+		slotBounds = Collections.emptyList();
+		currentView = slotTrackerService.getView();
+		if (client.getGameState() != GameState.LOGGED_IN || !currentView.enabled)
+		{
+			return;
+		}
+
+		Widget root = client.getWidget(InterfaceID.GeOffers.UNIVERSE);
+		if (root == null || root.isHidden())
+		{
+			return;
+		}
+
+		geOpen = true;
+		Point mouse = client.getMouseCanvasPosition();
+		List<SlotBounds> visible = new ArrayList<>(currentView.slots.size());
+		for (SlotDisplay display : currentView.slots)
+		{
+			if (display.slot < 0 || display.slot >= SLOT_WIDGETS.length)
+			{
+				continue;
+			}
+			Widget widget = client.getWidget(SLOT_WIDGETS[display.slot]);
+			if (widget == null || widget.isHidden())
+			{
+				continue;
+			}
+			Rectangle bounds = widget.getBounds();
+			if (bounds == null || bounds.width <= 0 || bounds.height <= 0)
+			{
+				continue;
+			}
+			visible.add(new SlotBounds(display, bounds));
+			if (mouse != null && display.offer != null && bounds.contains(mouse.getX(), mouse.getY()))
+			{
+				hoveredSlot = display;
+			}
+		}
+		slotBounds = Collections.unmodifiableList(visible);
+	}
+
+	boolean isGeOpen()
+	{
+		refreshState();
+		return geOpen;
+	}
+
+	SlotDisplay getHoveredSlot()
+	{
+		refreshState();
+		return hoveredSlot;
+	}
+
+	View getCurrentView()
+	{
+		refreshState();
+		return currentView;
+	}
+
+	private static Color withAlpha(Color color, int alpha)
+	{
+		return new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha);
+	}
+
+	private static final class SlotBounds
+	{
+		private final SlotDisplay display;
+		private final Rectangle bounds;
+
+		private SlotBounds(SlotDisplay display, Rectangle bounds)
+		{
+			this.display = display;
+			this.bounds = new Rectangle(bounds);
+		}
+	}
+}

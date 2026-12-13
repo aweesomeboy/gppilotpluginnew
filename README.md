@@ -16,7 +16,7 @@ Market data comes from the RuneScape Wiki through the GpPilot public API at `htt
 
 ## GE slot tracker
 
-The Slots tab reads your own offers from RuneLite locally and compares them with public market prices. It can show **competitive**, **outbid/undercut**, **overpaying/underpriced**, **low activity**, **complete**, and **no price data** states, plus a separate warning when the market moves after an offer is placed. Sell offers show the estimated GE tax after tax rules are applied.
+The Slots tab reads your own offers from RuneLite locally and compares them with public market prices. When the tracker is enabled, occupied GE slots also receive a subtle status-colored outline: green for competitive, red for outbid/undercut, amber for overpaying/underpriced, blue for completed, and gray for unavailable or low-activity states. Hovering an offer shows its status and market details in a fixed panel at the top-left of the game canvas rather than next to the cursor. The panel uses the same slot data and only shows the volume intervals supplied by the API. Sell offers show the estimated GE tax after tax rules are applied.
 
 The tracker and its notifications can be configured independently. The tracker is **off by default** because each request to the third-party API reveals your IP address. When enabled, requests contain only the item IDs needed for price lookups; offer prices, quantities, account details, and player information are never sent. The tracker never interacts with GE offers.
 

@@ -1,5 +1,6 @@
 package com.gppilot.ui;
 
+import com.gppilot.slots.SlotStatus;
 import java.awt.Color;
 import java.awt.Font;
 import net.runelite.client.ui.FontManager;
@@ -92,5 +93,30 @@ public final class GpPilotTheme
 
 	public GpPilotTheme()
 	{
+	}
+
+	Color slotStatusColor(SlotStatus status)
+	{
+		if (status == null)
+		{
+			return SECONDARY;
+		}
+		switch (status.kind)
+		{
+			case OUTBID:
+			case UNDERCUT:
+				return LOSS;
+			case OVERPAYING:
+			case UNDERPRICED:
+				return WARNING;
+			case COMPLETE:
+				return INFO;
+			case CANCELLED:
+				return SECONDARY;
+			case COMPETITIVE:
+				return PROFIT;
+			default:
+				return SECONDARY;
+		}
 	}
 }

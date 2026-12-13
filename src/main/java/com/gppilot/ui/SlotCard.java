@@ -391,17 +391,7 @@ public final class SlotCard extends JPanel
 
 	private Color statusColor(SlotStatus status)
 	{
-		if (status == null) return theme.SECONDARY;
-		switch (status.kind)
-		{
-			case OUTBID:
-			case UNDERCUT: return theme.LOSS;
-			case OVERPAYING:
-			case UNDERPRICED: return theme.WARNING;
-			case COMPLETE: return theme.INFO;
-			case COMPETITIVE: return theme.PROFIT;
-			default: return theme.SECONDARY;
-		}
+		return theme.slotStatusColor(status);
 	}
 
 	private Color attentionColor(SlotStatus status)

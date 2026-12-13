@@ -3,6 +3,8 @@ package com.gppilot;
 import com.gppilot.alerts.AlertService;
 import com.gppilot.api.GpPilotClient;
 import com.gppilot.slots.SlotTrackerService;
+import com.gppilot.ui.GeSlotHighlightOverlay;
+import com.gppilot.ui.GeSlotInfoOverlay;
 import com.gppilot.ui.GpPilotPanel;
 import com.gppilot.ui.GpPilotTheme;
 import com.gppilot.ui.ItemIconLoader;
@@ -31,6 +33,7 @@ import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.ClientUI;
 import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.util.ImageUtil;
 import okhttp3.OkHttpClient;
 
@@ -47,6 +50,8 @@ public class GpPilotPlugin extends Plugin
 	private Client client;
 	@Inject
 	private ClientToolbar clientToolbar;
+	@Inject
+	private OverlayManager overlayManager;
 	@Inject
 	private ClientUI clientUI;
 	@Inject
@@ -73,6 +78,8 @@ public class GpPilotPlugin extends Plugin
 	private volatile GpPilotPanel panel;
 	private AlertService alertService;
 	private SlotTrackerService slotTrackerService;
+	private GeSlotHighlightOverlay geSlotHighlightOverlay;
+	private GeSlotInfoOverlay geSlotInfoOverlay;
 	private volatile NavigationButton navigationButton;
 	private ScheduledFuture<?> panelRefresh;
 	private volatile boolean loggedIn;
@@ -108,6 +115,11 @@ public class GpPilotPlugin extends Plugin
 				if (!stopped && current != null) current.updateSlots(view);
 			});
 		slotTrackerService.start();
+		GpPilotTheme overlayTheme = new GpPilotTheme();
+		geSlotHighlightOverlay = new GeSlotHighlightOverlay(this, client, slotTrackerService, overlayTheme);
+		geSlotInfoOverlay = new GeSlotInfoOverlay(this, geSlotHighlightOverlay, config, overlayTheme);
+		overlayManager.add(geSlotHighlightOverlay);
+		overlayManager.add(geSlotInfoOverlay);
 		if (loggedIn) clientThread.invoke(slotTrackerService::onLogin);
 		SwingUtilities.invokeLater(() -> {
 			if (stopped)
@@ -145,6 +157,16 @@ public class GpPilotPlugin extends Plugin
 	protected void shutDown()
 	{
 		stopped = true;
+		if (geSlotInfoOverlay != null)
+		{
+			overlayManager.remove(geSlotInfoOverlay);
+			geSlotInfoOverlay = null;
+		}
+		if (geSlotHighlightOverlay != null)
+		{
+			overlayManager.remove(geSlotHighlightOverlay);
+			geSlotHighlightOverlay = null;
+		}
 		if (panelRefresh != null)
 		{
 			panelRefresh.cancel(true);

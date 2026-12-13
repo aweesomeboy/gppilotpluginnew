@@ -1,0 +1,87 @@
+package com.gppilot.ui;
+
+import com.gppilot.api.dto.PriceItem;
+import com.gppilot.slots.SlotSnapshot;
+import com.gppilot.slots.SlotStatus;
+import java.util.List;
+import org.junit.Test;
+import static org.junit.Assert.assertEquals;
+
+public class GeSlotInfoFormatterTest
+{
+	@Test
+	public void formatsMarketAndOfferDetailsUsingAvailableVolumeIntervals()
+	{
+		GpPilotTheme theme = new GpPilotTheme();
+		SlotSnapshot offer = new SlotSnapshot(0, 100, "Orange", 100, 10, 3, 300,
+			SlotSnapshot.OfferState.BUYING, 0);
+		PriceItem price = new PriceItem();
+		price.netProfit = 15L;
+		price.instantSellPrice = 100L;
+		price.instantBuyPrice = 125L;
+		price.volume5m = 11L;
+		price.volume24h = 55L;
+		SlotStatus status = new SlotStatus(SlotStatus.Kind.COMPETITIVE, 1, 100L, 100L,
+			null, null, "Competitive");
+
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, price, status,
+			980_000L, 60, 1_000_000L, false, theme);
+
+		assertEquals("Competitive", value(rows, "Status"));
+		assertEquals("15 gp", value(rows, "Net"));
+		assertEquals("15.0%", value(rows, "ROI"));
+		assertEquals("100 gp", value(rows, "Buy"));
+		assertEquals("125 gp", value(rows, "Sell"));
+		assertEquals("102 gp", value(rows, "BE sell"));
+		assertEquals("11 / 55", value(rows, "Qty (5m / 24h)"));
+		assertEquals("23 gp", value(rows, "After tax"));
+		assertEquals("≈ 40s", value(rows, "Next refresh"));
+	}
+
+	@Test
+	public void leavesMarketMetricsUnavailableWhenPricesAreMissing()
+	{
+		GpPilotTheme theme = new GpPilotTheme();
+		SlotSnapshot offer = new SlotSnapshot(0, 100, "Orange", 100, 10, 3, 300,
+			SlotSnapshot.OfferState.BUYING, 0);
+		SlotStatus status = new SlotStatus(SlotStatus.Kind.UNKNOWN, 0, null, null,
+			null, null, "No price data");
+
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, null, status,
+			0, 60, 1_000_000L, false, theme);
+
+		assertEquals("No price data", value(rows, "Status"));
+		assertEquals("—", value(rows, "Net"));
+		assertEquals("—", value(rows, "ROI"));
+		assertEquals("— / —", value(rows, "Qty (5m / 24h)"));
+		assertEquals("Waiting for prices", value(rows, "Next refresh"));
+	}
+
+	@Test
+	public void usesExistingSlotStatusColorsForTheGameOverlay()
+	{
+		GpPilotTheme theme = new GpPilotTheme();
+		assertEquals(theme.PROFIT, theme.slotStatusColor(status(SlotStatus.Kind.COMPETITIVE)));
+		assertEquals(theme.LOSS, theme.slotStatusColor(status(SlotStatus.Kind.OUTBID)));
+		assertEquals(theme.WARNING, theme.slotStatusColor(status(SlotStatus.Kind.OVERPAYING)));
+		assertEquals(theme.INFO, theme.slotStatusColor(status(SlotStatus.Kind.COMPLETE)));
+		assertEquals(theme.SECONDARY, theme.slotStatusColor(status(SlotStatus.Kind.UNKNOWN)));
+	}
+
+	private static String value(List<GeSlotInfoFormatter.Row> rows, String label)
+	{
+		for (GeSlotInfoFormatter.Row row : rows)
+		{
+			if (label.equals(row.label))
+			{
+				return row.value;
+			}
+		}
+		throw new AssertionError("Missing row: " + label);
+	}
+
+	private static SlotStatus status(SlotStatus.Kind kind)
+	{
+		return new SlotStatus(kind, 0, null, null, null, null, kind.name());
+	}
+}

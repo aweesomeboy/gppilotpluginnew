@@ -88,6 +88,30 @@ public class ResultCardTest
 			reason.getText().startsWith("<html>"));
 	}
 
+	@Test
+	public void fluxSignalBadgesStayInsideCardWhenMetadataWrapsAtSidebarWidth()
+	{
+		for (String signal : new String[]{"dump", "pump"})
+		{
+			FluxItem item = fluxItem();
+			item.name = "Sunlight antelope";
+			item.signal = signal;
+			item.confidence = 91;
+			item.buyLimit4h = 13_000L;
+			item.volume24h = 3_820L;
+			ResultCard card = new ResultCard(item, GpPilotClient.Tab.FLUX, new GpPilotTheme(),
+				null, 0, false, null, ignored -> { });
+
+			card.setSize(225, card.getPreferredSize().height);
+			layoutChildren(card);
+			JLabel badge = findLabel(card, signal.toUpperCase(java.util.Locale.ROOT));
+			assertNotNull(badge);
+			Point location = SwingUtilities.convertPoint(badge.getParent(), badge.getLocation(), card);
+			assertTrue(signal + " badge must not be clipped by the card",
+				location.y + badge.getHeight() <= card.getHeight());
+		}
+	}
+
 	private static FluxItem fluxItem()
 	{
 		FluxItem item = new FluxItem();

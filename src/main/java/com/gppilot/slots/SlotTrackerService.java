@@ -36,12 +36,14 @@ import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.config.Notification;
+import net.runelite.client.game.ItemManager;
 import net.runelite.client.ui.ClientUI;
 
 public final class SlotTrackerService
 {
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SlotTrackerService.class);
 	private final Client client;
+	private final ItemManager itemManager;
 	private final GpPilotConfig config;
 	private final ScheduledExecutorService executor;
 	private final GpPilotClient api;
@@ -70,12 +72,13 @@ public final class SlotTrackerService
 	private volatile ScheduledFuture<?> refreshSoon;
 	private volatile boolean stopped;
 
-	public SlotTrackerService(Client client, GpPilotConfig config, ScheduledExecutorService executor,
+	public SlotTrackerService(Client client, ItemManager itemManager, GpPilotConfig config, ScheduledExecutorService executor,
 		GpPilotClient api, ConfigManager configManager, Gson gson, Notifier notifier,
 		ChatMessageManager chatMessageManager, ClientThread clientThread, ClientUI clientUI,
 		Supplier<Boolean> loggedIn, Consumer<View> onUpdate)
 	{
 		this.client = client;
+		this.itemManager = itemManager;
 		this.config = config;
 		this.executor = executor;
 		this.api = api;
@@ -205,12 +208,14 @@ public final class SlotTrackerService
 			return;
 		}
 		SlotSnapshot previous = snapshots.get(slot);
-		SlotSnapshot next = new SlotSnapshot(slot, offer.getItemId(), offer.getPrice(),
+		net.runelite.api.ItemComposition itemComposition = itemManager.getItemComposition(offer.getItemId());
+		String itemName = itemComposition == null ? null : itemComposition.getName();
+		SlotSnapshot next = new SlotSnapshot(slot, offer.getItemId(), itemName, offer.getPrice(),
 			offer.getTotalQuantity(), offer.getQuantitySold(), offer.getSpent(), state, changedAt);
 		if (previous != null && previous.sameOffer(next))
 		{
-			next = new SlotSnapshot(slot, next.itemId, next.price, next.totalQuantity, next.quantitySold,
-				next.spent, next.state, previous.lastChangedMillis);
+			next = new SlotSnapshot(slot, next.itemId, next.itemName, next.price, next.totalQuantity,
+				next.quantitySold, next.spent, next.state, previous.lastChangedMillis);
 		}
 		else if (previous != null)
 		{

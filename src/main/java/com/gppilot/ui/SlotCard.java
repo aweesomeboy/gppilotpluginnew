@@ -167,7 +167,7 @@ public final class SlotCard extends JPanel
 	{
 		JPanel row = new JPanel(new BorderLayout(4, 0));
 		row.setOpaque(false);
-		itemName.setFullText(itemName());
+		itemName.setFullText(slotHeading(display.slot, itemName()));
 		itemName.setToolTipText(itemName.getText());
 		itemName.setFont(theme.titleFont);
 		itemName.setForeground(dimmed() ? theme.DISABLED : theme.PRIMARY);
@@ -250,19 +250,25 @@ public final class SlotCard extends JPanel
 
 	private String itemName()
 	{
-		if (display.price != null && display.price.name != null && !display.price.name.trim().isEmpty())
+		return resolveItemName(display.price, display.offer);
+	}
+
+	static String resolveItemName(PriceItem price, SlotSnapshot offer)
+	{
+		if (price != null && price.name != null && !price.name.trim().isEmpty())
 		{
-			return display.price.name;
+			return price.name;
 		}
-		if (itemManager != null)
+		if (offer.itemName != null && !offer.itemName.trim().isEmpty())
 		{
-			net.runelite.api.ItemComposition composition = itemManager.getItemComposition(display.offer.itemId);
-			if (composition != null && composition.getName() != null && !composition.getName().trim().isEmpty())
-			{
-				return composition.getName();
-			}
+			return offer.itemName;
 		}
-		return "Item " + display.offer.itemId;
+		return "Item " + offer.itemId;
+	}
+
+	static String slotHeading(int slot, String name)
+	{
+		return "Slot " + (slot + 1) + " · " + name;
 	}
 
 	private JLabel extraLine()

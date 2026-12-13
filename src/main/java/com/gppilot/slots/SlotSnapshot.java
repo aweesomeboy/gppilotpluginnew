@@ -9,6 +9,7 @@ public final class SlotSnapshot
 
 	public final int slot;
 	public final int itemId;
+	public final String itemName;
 	public final long price;
 	public final int totalQuantity;
 	public final int quantitySold;
@@ -20,8 +21,15 @@ public final class SlotSnapshot
 	public SlotSnapshot(int slot, int itemId, long price, int totalQuantity, int quantitySold, long spent,
 		OfferState state, long lastChangedMillis)
 	{
+		this(slot, itemId, null, price, totalQuantity, quantitySold, spent, state, lastChangedMillis);
+	}
+
+	public SlotSnapshot(int slot, int itemId, String itemName, long price, int totalQuantity,
+		int quantitySold, long spent, OfferState state, long lastChangedMillis)
+	{
 		this.slot = slot;
 		this.itemId = itemId;
+		this.itemName = itemName;
 		this.price = price;
 		this.totalQuantity = totalQuantity;
 		this.quantitySold = quantitySold;

@@ -101,7 +101,7 @@ public class GpPilotPlugin extends Plugin
 				}
 			}));
 		alertService.start();
-		slotTrackerService = new SlotTrackerService(client, config, executor, api, configManager, gson,
+		slotTrackerService = new SlotTrackerService(client, itemManager, config, executor, api, configManager, gson,
 			notifier, chatMessageManager, clientThread, clientUI, () -> loggedIn,
 			view -> {
 				GpPilotPanel current = panel;

@@ -1,0 +1,21 @@
+{
+  "source": "wiki",
+  "priceUpdatedAt": "2026-12-13T16:00:00Z",
+  "total": 1,
+  "count": 1,
+  "offset": 0,
+  "limit": 50,
+  "filters": {},
+  "items": [{
+    "id": 11286,
+    "name": "Dragon claws",
+    "itemPath": "/item/dragon-claws",
+    "instantBuyPrice": 10000000,
+    "instantSellPrice": 10100000,
+    "signal": "pump",
+    "priceChangePercent": null,
+    "volumeSpike": null,
+    "volume5m": 12,
+    "unknownField": true
+  }]
+}

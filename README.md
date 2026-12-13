@@ -1,2 +1,41 @@
-# Example
-An example greeter plugin
+# GpPilot
+
+GpPilot is a desktop RuneLite side panel for informational Grand Exchange data:
+
+- **Flips** — browse potential margins, profit, ROI, volume, limits, and market signals.
+- **High Alch** — compare alchemy cost, per-cast profit, ROI, hourly estimate, and nature rune assumptions.
+- **Flux** — review recent price movement, volume spikes, and dump/pump signals.
+- **Slots** — compare your locally read GE offers with public prices (opt-in).
+- **Alerts** — optionally poll for flip, alch, dump, and pump alerts and show desktop/chat notifications.
+
+## Screenshot
+
+Screenshot placeholder — add an in-client capture after manually verifying the panel.
+
+## Data source and privacy
+
+Market data comes from the RuneScape Wiki through the GpPilot public API at `https://gppilot.lovable.app`. Requests contain only selected filters and alert criteria. GpPilot does not transmit a player's RSN, account hash, bank, or location. Requests to the third-party API reveal the requester's IP address; auto-refresh, alert polling, and the slot tracker are opt-in.
+
+**Informational only. GpPilot never automates the game or clicks, buys, sells, cancels, or types in the Grand Exchange.** Volume represents observed trading and does not guarantee a fill. Flip `netProfit` already accounts for GE tax; the plugin does not subtract tax a second time. High alchemy has no GE tax.
+
+## GE slot tracker
+
+The Slots tab reads your own offers from RuneLite locally and compares them with public market prices. It can show **competitive**, **outbid/undercut**, **overpaying/underpriced**, **low activity**, **complete**, and **no price data** states, plus a separate warning when the market moves after an offer is placed. Sell offers show the estimated GE tax after tax rules are applied.
+
+The tracker and its notifications can be configured independently. The tracker is **off by default** because each request to the third-party API reveals your IP address. When enabled, requests contain only the item IDs needed for price lookups; offer prices, quantities, account details, and player information are never sent. The tracker never interacts with GE offers.
+
+The tracker requires the public `/api/public/prices` endpoint described in the build guide's website-repository E1 step. Alert and panel polling remain independently opt-in.
+
+## Settings
+
+**General** controls an optional cash budget, membership, flip risk profile, and panel refresh interval.
+
+**Alerts** is opt-in and controls the alert interval, alert types, maximum notifications per poll, and per-item cooldown. Alert thresholds use zero to mean “off”; minimum confidence defaults to 40. Item ID filters accept up to 200 positive IDs. Invalid IDs are omitted from requests.
+
+**Delivery** independently controls RuneLite desktop notifications, chat messages, logged-in-only polling, and the unseen tab badge. Alert history is held in memory and clears when the plugin stops.
+
+The RuneLite third-party-server warning is shown beside panel refresh, alert polling, and the slot tracker settings.
+
+## Development
+
+The project targets Java 11 and uses the RuneLite client libraries already provided by the official example-plugin template. Run `./gradlew build` to compile and test. To launch the development client, run `./gradlew run`; sign in using RuneLite's [Using Jagex Accounts](https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts) instructions.

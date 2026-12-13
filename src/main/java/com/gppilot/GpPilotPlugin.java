@@ -1,0 +1,254 @@
+package com.gppilot;
+
+import com.gppilot.alerts.AlertService;
+import com.gppilot.api.GpPilotClient;
+import com.gppilot.slots.SlotTrackerService;
+import com.gppilot.ui.GpPilotPanel;
+import com.gppilot.ui.GpPilotTheme;
+import com.google.gson.Gson;
+import com.google.inject.Provides;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import javax.inject.Inject;
+import javax.swing.SwingUtilities;
+import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.GrandExchangeOfferChanged;
+import net.runelite.client.Notifier;
+import net.runelite.client.callback.ClientThread;
+import net.runelite.client.chat.ChatMessageManager;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.game.ItemManager;
+import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.ClientUI;
+import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.util.ImageUtil;
+import okhttp3.OkHttpClient;
+
+@PluginDescriptor(
+	name = "GpPilot",
+	description = "Live Grand Exchange flips, high alch, dump/pump radar and profit alerts from GpPilot",
+	tags = {"ge", "grand exchange", "flipping", "merching", "money", "profit", "alch", "prices"}
+)
+public class GpPilotPlugin extends Plugin
+{
+	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GpPilotPlugin.class);
+
+	@Inject
+	private Client client;
+	@Inject
+	private ClientToolbar clientToolbar;
+	@Inject
+	private ClientUI clientUI;
+	@Inject
+	private ClientThread clientThread;
+	@Inject
+	private ConfigManager configManager;
+	@Inject
+	private GpPilotConfig config;
+	@Inject
+	private ItemManager itemManager;
+	@Inject
+	private OkHttpClient okHttpClient;
+	@Inject
+	private Gson gson;
+	@Inject
+	private Notifier notifier;
+	@Inject
+	private ChatMessageManager chatMessageManager;
+	@Inject
+	private ScheduledExecutorService executor;
+
+	private GpPilotClient api;
+	private volatile GpPilotPanel panel;
+	private AlertService alertService;
+	private SlotTrackerService slotTrackerService;
+	private volatile NavigationButton navigationButton;
+	private ScheduledFuture<?> panelRefresh;
+	private volatile boolean loggedIn;
+	private volatile boolean stopped;
+
+	@Override
+	protected void startUp()
+	{
+		loggedIn = client.getGameState() == GameState.LOGGED_IN;
+		stopped = false;
+		api = new GpPilotClient(okHttpClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build(), gson);
+		alertService = new AlertService(api, config, executor, notifier, chatMessageManager, clientThread,
+			() -> loggedIn,
+			fresh -> SwingUtilities.invokeLater(() -> {
+				GpPilotPanel current = panel;
+				if (!stopped && current != null)
+				{
+					current.updateAlerts(alertService.getHistory(), fresh, alertService.getTodayCount());
+				}
+			}));
+		alertService.start();
+		slotTrackerService = new SlotTrackerService(client, config, executor, api, configManager, gson,
+			notifier, chatMessageManager, clientThread, clientUI, () -> loggedIn,
+			view -> {
+				GpPilotPanel current = panel;
+				if (!stopped && current != null) current.updateSlots(view);
+			});
+		slotTrackerService.start();
+		if (loggedIn) clientThread.invoke(slotTrackerService::onLogin);
+		SwingUtilities.invokeLater(() -> {
+			if (stopped)
+			{
+				return;
+			}
+			GpPilotPanel createdPanel = new GpPilotPanel(api, config, configManager, itemManager,
+				new GpPilotTheme(), executor, slotTrackerService);
+			NavigationButton button = NavigationButton.builder()
+				.tooltip("GpPilot")
+				.icon(loadIcon())
+				.priority(5)
+				.panel(createdPanel)
+				.build();
+			panel = createdPanel;
+			navigationButton = button;
+			clientToolbar.addNavigation(button);
+			createdPanel.setAlertRefreshAction(alertService::checkNow);
+			createdPanel.setAlertWarning(alertService.getWarning());
+			createdPanel.setSlotRefreshAction(slotTrackerService::refreshNow);
+			createdPanel.updateSlots(slotTrackerService.getView());
+		});
+		panelRefresh = executor.scheduleAtFixedRate(() -> SwingUtilities.invokeLater(() -> {
+			GpPilotPanel current = panel;
+			if (!stopped && current != null)
+			{
+				current.refreshVisibleIfOld();
+			}
+		}),
+			60, 60, TimeUnit.SECONDS);
+		log.debug("GpPilot started");
+	}
+
+	@Override
+	protected void shutDown()
+	{
+		stopped = true;
+		if (panelRefresh != null)
+		{
+			panelRefresh.cancel(true);
+			panelRefresh = null;
+		}
+		if (alertService != null)
+		{
+			alertService.stop();
+			alertService = null;
+		}
+		if (slotTrackerService != null)
+		{
+			slotTrackerService.stop();
+			slotTrackerService = null;
+		}
+		if (api != null)
+		{
+			api.cancelAll();
+			api = null;
+		}
+		SwingUtilities.invokeLater(() -> {
+			GpPilotPanel current = panel;
+			if (current != null) current.dispose();
+			panel = null;
+			NavigationButton button = navigationButton;
+			if (button != null) clientToolbar.removeNavigation(button);
+			navigationButton = null;
+		});
+		log.debug("GpPilot stopped");
+	}
+
+	@Subscribe
+	public void onGameStateChanged(GameStateChanged event)
+	{
+		loggedIn = event.getGameState() == GameState.LOGGED_IN;
+		if (slotTrackerService != null)
+		{
+			if (loggedIn) slotTrackerService.onLogin();
+			else if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.HOPPING)
+				slotTrackerService.onOffline();
+		}
+	}
+
+	@Subscribe
+	public void onGrandExchangeOfferChanged(GrandExchangeOfferChanged event)
+	{
+		if (slotTrackerService != null) slotTrackerService.onOfferChanged(event.getSlot(), event.getOffer());
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (!"gppilot".equals(event.getGroup()))
+		{
+			return;
+		}
+		if (alertService != null)
+		{
+			alertService.reschedule(false);
+		}
+		if (slotTrackerService != null) slotTrackerService.onConfigChanged();
+		if (panel != null)
+		{
+			String warning = alertService == null ? null : alertService.getWarning();
+			boolean updateDefaults = "cashStack".equals(event.getKey())
+				|| "membership".equals(event.getKey()) || "riskProfile".equals(event.getKey());
+			SwingUtilities.invokeLater(() -> {
+				if (stopped || panel == null)
+				{
+					return;
+				}
+				if (updateDefaults) panel.updateSharedConfig();
+				panel.refreshForConfigChange();
+				panel.setAlertWarning(warning);
+			});
+		}
+	}
+
+	@Provides
+	GpPilotConfig provideConfig(ConfigManager manager)
+	{
+		return manager.getConfig(GpPilotConfig.class);
+	}
+
+	private BufferedImage loadIcon()
+	{
+		try
+		{
+			BufferedImage image = ImageUtil.loadImageResource(GpPilotPlugin.class, "icon.png");
+			if (image != null)
+			{
+				return image;
+			}
+		}
+		catch (RuntimeException e)
+		{
+			log.debug("GpPilot icon resource is unavailable; using the generated fallback", e);
+		}
+		// TODO: Add a 16x16 optimized gold-coin/up-arrow icon at src/main/resources/com/gppilot/icon.png.
+		BufferedImage fallback = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D graphics = fallback.createGraphics();
+		try
+		{
+			graphics.setColor(GpPilotTheme.ACCENT);
+			graphics.fillOval(1, 1, 14, 14);
+			graphics.setColor(com.gppilot.ui.GpPilotTheme.PRIMARY);
+			graphics.setFont(net.runelite.client.ui.FontManager.getRunescapeBoldFont().deriveFont(10f));
+			graphics.drawString("G", 4, 12);
+		}
+		finally
+		{
+			graphics.dispose();
+		}
+		return fallback;
+	}
+}

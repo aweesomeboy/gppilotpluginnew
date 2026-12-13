@@ -1,0 +1,30 @@
+{
+  "source": "RuneScape Wiki Real-Time Prices API",
+  "generatedAt": "2026-01-01T00:00:00Z",
+  "priceUpdatedAt": "2025-12-31T23:59:00Z",
+  "count": 1,
+  "items": [
+    {
+      "id": 536,
+      "name": "Dragon bones",
+      "members": true,
+      "buyLimit4h": 7500,
+      "instantBuyPrice": 2520,
+      "instantBuyTime": 1767225540,
+      "instantSellPrice": 2410,
+      "instantSellTime": 1767225540,
+      "averageBuyPrice5m": 2515,
+      "averageSellPrice5m": 2412,
+      "volume5m": 1830,
+      "averageBuyPrice24h": 2530,
+      "averageSellPrice24h": 2420,
+      "volume24h": 1200000,
+      "margin": 110,
+      "geTax": 50,
+      "netProfit": 60,
+      "itemPath": "/item/dragon-bones",
+      "futureField": "ignored"
+    }
+  ],
+  "missingIds": [999999]
+}

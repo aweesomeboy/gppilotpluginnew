@@ -9,7 +9,7 @@ Build the Java 11 RuneLite plugin GpPilot from the supplied build guide and visu
 - Repository: `aweesomeboy/gppilotpluginnew`
 - Branch: `xxaw3xx3-alt-gppilot-plugin`
 - Existing draft PR: [#1](https://github.com/aweesomeboy/gppilotpluginnew/pull/1), based on `master`
-- The PR was last confirmed at `1269ddc` (`Keep result list visible below panel toolbar`) before the latest UI correction.
+- Latest UI correction and handoff are pushed as `003f9b0` (`Fix collapsed filter toolbar sizing`).
 - The plugin, API client, tabs/cards, alerts, opt-in GE slot tracker, README, and focused tests are implemented.
 - The user reported the panel still looked empty and sent a RuneLite screenshot. RuneLite starts and GpPilot loads, but the Flips/Alch/Flux filter toolbar was vertically misplaced and result cards were not visible.
 
@@ -29,8 +29,7 @@ The first attempt capped `GpPilotPanel.toolbarSlot` at its preferred height, but
 
 ## Remaining work
 
-1. Push the verified FilterBar correction and this handoff file to the existing branch/PR; do not create another PR.
-2. Relaunch with `./gradlew run` and ask the user to confirm the toolbar is at the top and result cards are visible. Do not automate game input; only the user can validate in-game behavior.
-3. The user previously observed `/api/public/prices` returning 404; live GE slot price checks remain dependent on that website endpoint.
+1. Ask the user to confirm the toolbar is at the top and result cards are visible in the currently running latest development client. Do not automate game input; only the user can validate in-game behavior.
+2. The user previously observed `/api/public/prices` returning 404; live GE slot price checks remain dependent on that website endpoint.
 
 The development environment runs Java 17, while the plugin targets Java 11. RuneLite logged a reflective-access warning during startup but GpPilot still started. It also used a generated fallback when the plugin icon resource was unavailable.

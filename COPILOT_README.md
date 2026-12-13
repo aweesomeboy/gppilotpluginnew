@@ -40,10 +40,11 @@ src/test/resources/
 4. The first toolbar sizing cap did not resolve the user's screenshot. A regression test measured a collapsed filter-bar preferred height of 2,636 px: the hidden advanced drawer remained in a `GridLayout` and inflated the toolbar.
 5. Reworked the filter rows as a compact vertical stack, constrained visible row heights, and add/remove the advanced drawer only when expanded. `FilterBarLayoutTest` guards collapsed and expanded sizing.
 6. User visually retested the latest RuneLite build and confirmed that result cards appeared below the filters.
-7. Pull request #1 merged the complete plugin, #2 merged the filter layout fix, and #3 merged the documentation cleanup. All merged on 2026-12-13.
+7. Pull request #1 merged the complete plugin, #2 merged the filter layout fix, #3 merged the documentation cleanup, and #4 merged the expanded-card height fix. All merged on 2026-12-13.
 8. Organized this Copilot-specific project history in `COPILOT_README.md`, removed the obsolete handoff file and the empty screenshot placeholder, and confirmed that the Java source packages are already grouped by responsibility.
 9. A later screenshot showed expanded Flux card details overlapping. `ResultCard` now derives expanded card height from the actual detail content and keeps the expanded minimum height in sync. `ResultCardTest` covers a full Flux detail set.
 10. The next screenshot showed expanded price values outside the narrow side panel. `ResultCard` had an `Integer.MAX_VALUE` preferred width, which pushed the right-hand value column off-screen. Its preferred width now defers to the viewport while its maximum width still permits stretching; a regression test checks visible price bounds at panel width.
+11. The user visually confirmed the expanded price values are visible after the preferred-width correction.
 
 ## Validation and environment notes
 

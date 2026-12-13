@@ -81,6 +81,20 @@ public class GeSlotInfoFormatterTest
 				new java.awt.Rectangle(60, 60, 20, 20), new java.awt.Rectangle(0, 0, 50, 50)));
 	}
 
+	@Test
+	public void positionsSlotRowsInsideTheGrandExchangeFrame()
+	{
+		java.awt.Rectangle frame = new java.awt.Rectangle(100, 200, 480, 300);
+		java.awt.Rectangle widget = new java.awt.Rectangle(112, 800, 110, 120);
+
+		assertEquals(new java.awt.Rectangle(112, 268, 110, 107),
+			GeSlotHighlightOverlay.slotBoundsInFrame(widget, frame, 0));
+		assertEquals(new java.awt.Rectangle(112, 380, 110, 117),
+			GeSlotHighlightOverlay.slotBoundsInFrame(widget, frame, 4));
+		assertEquals(new java.awt.Rectangle(0, 0, 0, 0),
+			GeSlotHighlightOverlay.slotBoundsInFrame(widget, frame, 8));
+	}
+
 	private static String value(List<GeSlotInfoFormatter.Row> rows, String label)
 	{
 		for (GeSlotInfoFormatter.Row row : rows)

@@ -106,12 +106,13 @@ public final class GeSlotHighlightOverlay extends Overlay
 		}
 
 		Widget root = client.getWidget(InterfaceID.GeOffers.UNIVERSE);
-		if (root == null || root.isHidden())
+		Widget frame = client.getWidget(InterfaceID.GeOffers.FRAME);
+		if (root == null || root.isHidden() || frame == null || frame.isHidden())
 		{
 			return;
 		}
-		Rectangle rootBounds = root.getBounds();
-		if (rootBounds == null || rootBounds.width <= 0 || rootBounds.height <= 0)
+		Rectangle frameBounds = frame.getBounds();
+		if (frameBounds == null || frameBounds.width <= 0 || frameBounds.height <= 0)
 		{
 			return;
 		}
@@ -130,12 +131,12 @@ public final class GeSlotHighlightOverlay extends Overlay
 			{
 				continue;
 			}
-			Rectangle bounds = widget.getBounds();
-			if (bounds == null || bounds.width <= 0 || bounds.height <= 0)
+			Rectangle widgetBounds = widget.getBounds();
+			if (widgetBounds == null || widgetBounds.width <= 0 || widgetBounds.height <= 0)
 			{
 				continue;
 			}
-			bounds = clipToGeWindow(bounds, rootBounds);
+			Rectangle bounds = slotBoundsInFrame(widgetBounds, frameBounds, display.slot);
 			if (bounds.width <= 0 || bounds.height <= 0)
 			{
 				continue;
@@ -176,6 +177,24 @@ public final class GeSlotHighlightOverlay extends Overlay
 	{
 		Rectangle intersection = slot.intersection(geWindow);
 		return intersection.width <= 0 || intersection.height <= 0 ? new Rectangle() : intersection;
+	}
+
+	static Rectangle slotBoundsInFrame(Rectangle widgetBounds, Rectangle frameBounds, int slot)
+	{
+		if (slot < 0 || slot >= SLOT_WIDGETS.length || frameBounds.width <= 0 || frameBounds.height <= 0)
+		{
+			return new Rectangle();
+		}
+
+		boolean topRow = slot < 4;
+		double yOffset = topRow ? 0.225 : 0.60;
+		double rowHeight = topRow ? 0.355 : 0.39;
+		Rectangle rowBounds = new Rectangle(
+			widgetBounds.x,
+			frameBounds.y + (int) Math.round(frameBounds.height * yOffset),
+			widgetBounds.width,
+			(int) Math.round(frameBounds.height * rowHeight));
+		return clipToGeWindow(rowBounds, frameBounds);
 	}
 
 	private static final class SlotBounds

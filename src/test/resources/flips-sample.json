@@ -1,0 +1,24 @@
+{
+  "source": "wiki",
+  "priceUpdatedAt": "2026-12-13T16:00:00Z",
+  "total": 1,
+  "count": 1,
+  "offset": 0,
+  "limit": 50,
+  "filters": {},
+  "items": [{
+    "id": 4151,
+    "name": "Abyssal whip",
+    "itemPath": "/item/abyssal-whip",
+    "members": true,
+    "buyPrice": 1500000,
+    "sellPrice": 1510000,
+    "margin": 10000,
+    "geTax": 0,
+    "netProfit": 10000,
+    "roiPercent": null,
+    "buyLimit4h": 70,
+    "confidence": null,
+    "futureField": "ignored"
+  }]
+}

@@ -28,7 +28,7 @@ The tracker requires the public `/api/public/prices` endpoint described in the b
 
 **Alerts** is opt-in and controls the alert interval, alert types, maximum notifications per poll, and per-item cooldown. Alert thresholds use zero to mean “off”; minimum confidence defaults to 40. Item ID filters accept up to 200 positive IDs. Invalid IDs are omitted from requests.
 
-**Delivery** independently controls RuneLite desktop notifications, chat messages, logged-in-only polling, and the unseen tab badge. Alert history is held in memory and clears when the plugin stops.
+**Delivery** independently controls RuneLite desktop notifications, chat messages, logged-in-only polling, and the unseen tab badge. Chat messages are off by default to avoid filling the game chatbox; desktop notifications remain enabled by default. Alert history is held in memory and clears when the plugin stops.
 
 The RuneLite third-party-server warning is shown beside panel refresh, alert polling, and the slot tracker settings.
 

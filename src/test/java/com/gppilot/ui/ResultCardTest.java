@@ -1,6 +1,7 @@
 package com.gppilot.ui;
 
 import com.gppilot.api.GpPilotClient;
+import com.gppilot.api.dto.AlertItem;
 import com.gppilot.api.dto.FlipItem;
 import com.gppilot.api.dto.FluxItem;
 import java.awt.Component;
@@ -71,6 +72,22 @@ public class ResultCardTest
 			badge.getToolTipText());
 	}
 
+	@Test
+	public void alertReasonIsEllipsizedInsteadOfOverlappingFollowingCards()
+	{
+		AlertItem item = new AlertItem();
+		item.name = "Orange";
+		item.reason = "Observed dump signal with unusually high recent volume";
+		ResultCard card = new ResultCard(item, GpPilotClient.Tab.ALERTS, new GpPilotTheme(),
+			null, 0, false, null, ignored -> { });
+
+		JLabel reason = findLabelWithTooltip(card, item.reason);
+		assertNotNull(reason);
+		assertEquals(item.reason, reason.getToolTipText());
+		assertFalse("A plain single-line label prevents wrapped reason text from spilling into the next card",
+			reason.getText().startsWith("<html>"));
+	}
+
 	private static FluxItem fluxItem()
 	{
 		FluxItem item = new FluxItem();
@@ -98,6 +115,23 @@ public class ResultCardTest
 			if (child instanceof Container)
 			{
 				JLabel label = findLabel((Container) child, text);
+				if (label != null) return label;
+			}
+		}
+		return null;
+	}
+
+	private static JLabel findLabelWithTooltip(Container parent, String tooltip)
+	{
+		for (Component child : parent.getComponents())
+		{
+			if (child instanceof JLabel && tooltip.equals(((JLabel) child).getToolTipText()))
+			{
+				return (JLabel) child;
+			}
+			if (child instanceof Container)
+			{
+				JLabel label = findLabelWithTooltip((Container) child, tooltip);
 				if (label != null) return label;
 			}
 		}

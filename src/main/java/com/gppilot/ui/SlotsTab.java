@@ -4,6 +4,7 @@ import com.gppilot.slots.SlotTrackerService;
 import com.gppilot.util.Format;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -118,7 +119,7 @@ public final class SlotsTab extends JPanel
 		}
 
 		long now = System.currentTimeMillis();
-		String freshness = view.priceUpdatedAt <= 0 ? "waiting for prices"
+		String freshness = view.priceUpdatedAt <= 0 ? view.failed ? "price data unavailable" : "waiting for prices"
 			: "prices " + Format.relativeTime(view.priceUpdatedAt);
 		summary.setText(view.active + " active · " + view.attention + " need attention · " + freshness);
 		Set<Integer> attentionSlots = new HashSet<>();
@@ -143,8 +144,9 @@ public final class SlotsTab extends JPanel
 		bannerSlot.removeAll();
 		if (view.failed)
 		{
-			bannerSlot.add(new StateBanner("GpPilot unreachable · showing last results",
-				java.util.Collections.emptyList(), false, refreshAction, theme));
+			bannerSlot.add(new StateBanner("Prices unavailable",
+				Collections.singletonList("Your GE offers are still shown"),
+				false, refreshAction, theme));
 		}
 
 		else if (view.priceUpdatedAt > 0 && now - view.priceUpdatedAt > 10 * 60_000L)

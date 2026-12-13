@@ -240,8 +240,10 @@ public final class ResultCard extends JPanel
 		{
 			JPanel alertLine = new JPanel(new BorderLayout(4, 0));
 			alertLine.setOpaque(false);
-			JLabel reason = new JLabel("<html><i>" + escape(((AlertItem) item).reason) + "</i></html>");
-			reason.setFont(theme.smallFont);
+			EllipsisLabel reason = new EllipsisLabel();
+			reason.setFullText(((AlertItem) item).reason);
+			reason.setToolTipText(((AlertItem) item).reason);
+			reason.setFont(theme.smallFont.deriveFont(java.awt.Font.ITALIC));
 			reason.setForeground(theme.SECONDARY);
 			JLabel time = new JLabel(Format.relativeTime(receivedAt));
 			time.setFont(theme.smallFont);
@@ -561,8 +563,6 @@ public final class ResultCard extends JPanel
 
 	private static int value(Integer value) { return value == null ? -1 : value; }
 	private static String safe(String value) { return value == null ? "Unknown item" : value; }
-	private static String escape(String text) { return safe(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
-
 	private void installHandlers(Component component)
 	{
 		component.removeMouseListener(interaction);

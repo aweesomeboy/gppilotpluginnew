@@ -167,8 +167,7 @@ public final class SlotCard extends JPanel
 	{
 		JPanel row = new JPanel(new BorderLayout(4, 0));
 		row.setOpaque(false);
-		itemName.setFullText(display.price == null || display.price.name == null
-			? "Item " + display.offer.itemId : display.price.name);
+		itemName.setFullText(itemName());
 		itemName.setToolTipText(itemName.getText());
 		itemName.setFont(theme.titleFont);
 		itemName.setForeground(dimmed() ? theme.DISABLED : theme.PRIMARY);
@@ -226,6 +225,13 @@ public final class SlotCard extends JPanel
 	private JLabel marketRow()
 	{
 		PriceItem price = display.price;
+		if (price == null)
+		{
+			JLabel unavailable = new JLabel("Market price unavailable");
+			unavailable.setFont(theme.smallFont);
+			unavailable.setForeground(dimmed() ? theme.DISABLED : theme.SECONDARY);
+			return unavailable;
+		}
 		Long relevantMarket = price == null ? null : display.offer.isBuy
 			? price.instantSellPrice : price.instantBuyPrice;
 		Long tradeTime = price == null ? null : display.offer.isBuy
@@ -240,6 +246,23 @@ public final class SlotCard extends JPanel
 		market.setForeground(dimmed() ? theme.DISABLED : theme.SECONDARY);
 		market.setToolTipText(text);
 		return market;
+	}
+
+	private String itemName()
+	{
+		if (display.price != null && display.price.name != null && !display.price.name.trim().isEmpty())
+		{
+			return display.price.name;
+		}
+		if (itemManager != null)
+		{
+			net.runelite.api.ItemComposition composition = itemManager.getItemComposition(display.offer.itemId);
+			if (composition != null && composition.getName() != null && !composition.getName().trim().isEmpty())
+			{
+				return composition.getName();
+			}
+		}
+		return "Item " + display.offer.itemId;
 	}
 
 	private JLabel extraLine()

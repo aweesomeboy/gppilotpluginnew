@@ -288,9 +288,12 @@ public final class SlotTrackerService
 		{
 			PriceItem price = prices.get(offer.itemId);
 			SlotReferenceStore.Reference reference = references.ensure(offer, price);
-			SlotStatus status = SlotEvaluator.evaluate(offer, price, missingIds, reference.referencePrice,
-				config.slotTolerancePercent(), config.slotStaleMinutes(), config.slotMoveThresholdPercent(),
-				config.slotMoveMinGp(), now);
+			SlotStatus status = failed && price == null
+				? new SlotStatus(SlotStatus.Kind.UNKNOWN, 0, null, reference.referencePrice, null, null,
+					"Price data unavailable")
+				: SlotEvaluator.evaluate(offer, price, missingIds, reference.referencePrice,
+					config.slotTolerancePercent(), config.slotStaleMinutes(), config.slotMoveThresholdPercent(),
+					config.slotMoveMinGp(), now);
 			current.put(offer.slot, status);
 		}
 		statuses.clear();

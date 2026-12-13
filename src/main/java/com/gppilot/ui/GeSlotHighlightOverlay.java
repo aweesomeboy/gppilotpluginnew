@@ -72,7 +72,7 @@ public final class GeSlotHighlightOverlay extends Overlay
 					continue;
 				}
 
-				Color status = theme.slotStatusColor(slot.display.status);
+				Color status = theme.slotOverlayColor(slot.display.status, slot.display.offer.isBuy);
 				Rectangle bounds = slot.bounds;
 				g.setColor(withAlpha(status, 28));
 				g.fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, 5, 5);
@@ -110,6 +110,11 @@ public final class GeSlotHighlightOverlay extends Overlay
 		{
 			return;
 		}
+		Rectangle rootBounds = root.getBounds();
+		if (rootBounds == null || rootBounds.width <= 0 || rootBounds.height <= 0)
+		{
+			return;
+		}
 
 		geOpen = true;
 		Point mouse = client.getMouseCanvasPosition();
@@ -127,6 +132,11 @@ public final class GeSlotHighlightOverlay extends Overlay
 			}
 			Rectangle bounds = widget.getBounds();
 			if (bounds == null || bounds.width <= 0 || bounds.height <= 0)
+			{
+				continue;
+			}
+			bounds = clipToGeWindow(bounds, rootBounds);
+			if (bounds.width <= 0 || bounds.height <= 0)
 			{
 				continue;
 			}
@@ -160,6 +170,12 @@ public final class GeSlotHighlightOverlay extends Overlay
 	private static Color withAlpha(Color color, int alpha)
 	{
 		return new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha);
+	}
+
+	static Rectangle clipToGeWindow(Rectangle slot, Rectangle geWindow)
+	{
+		Rectangle intersection = slot.intersection(geWindow);
+		return intersection.width <= 0 || intersection.height <= 0 ? new Rectangle() : intersection;
 	}
 
 	private static final class SlotBounds

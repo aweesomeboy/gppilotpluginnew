@@ -66,6 +66,19 @@ public class GeSlotInfoFormatterTest
 		assertEquals(theme.WARNING, theme.slotStatusColor(status(SlotStatus.Kind.OVERPAYING)));
 		assertEquals(theme.INFO, theme.slotStatusColor(status(SlotStatus.Kind.COMPLETE)));
 		assertEquals(theme.SECONDARY, theme.slotStatusColor(status(SlotStatus.Kind.UNKNOWN)));
+		assertEquals(theme.PROFIT, theme.slotOverlayColor(status(SlotStatus.Kind.UNKNOWN), true));
+		assertEquals(theme.SELL_TEXT, theme.slotOverlayColor(status(SlotStatus.Kind.UNKNOWN), false));
+	}
+
+	@Test
+	public void clipsSlotHighlightsToTheVisibleGrandExchangeWindow()
+	{
+		assertEquals(new java.awt.Rectangle(10, 20, 40, 30),
+			GeSlotHighlightOverlay.clipToGeWindow(
+				new java.awt.Rectangle(10, 20, 80, 90), new java.awt.Rectangle(0, 0, 50, 50)));
+		assertEquals(new java.awt.Rectangle(0, 0, 0, 0),
+			GeSlotHighlightOverlay.clipToGeWindow(
+				new java.awt.Rectangle(60, 60, 20, 20), new java.awt.Rectangle(0, 0, 50, 50)));
 	}
 
 	private static String value(List<GeSlotInfoFormatter.Row> rows, String label)

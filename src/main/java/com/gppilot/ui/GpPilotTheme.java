@@ -119,4 +119,14 @@ public final class GpPilotTheme
 				return SECONDARY;
 		}
 	}
+
+	Color slotOverlayColor(SlotStatus status, boolean isBuy)
+	{
+		if (status == null || status.kind == SlotStatus.Kind.UNKNOWN
+			|| status.kind == SlotStatus.Kind.LOW_ACTIVITY)
+		{
+			return isBuy ? PROFIT : SELL_TEXT;
+		}
+		return slotStatusColor(status);
+	}
 }

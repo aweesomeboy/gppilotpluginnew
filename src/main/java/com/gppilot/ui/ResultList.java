@@ -23,8 +23,10 @@ import net.runelite.client.game.ItemManager;
 
 public final class ResultList extends JPanel
 {
+	private static final int LOAD_MORE_THRESHOLD = 48;
 	private final GpPilotTheme theme;
 	private final ItemManager itemManager;
+	private final ItemIconLoader iconLoader;
 	private final GpPilotClient.Tab tab;
 	private final JPanel cards = new JPanel();
 	private final JScrollPane scrollPane;
@@ -35,14 +37,24 @@ public final class ResultList extends JPanel
 	private Runnable loadMoreAction = () -> { };
 	private ResultCard expanded;
 	private long cash;
+	private boolean hasMore;
+	private boolean loading;
+	private boolean loadMorePending;
 
 	public ResultList(GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
 		BiConsumer<Integer, Boolean> onAlertFilter)
+	{
+		this(tab, theme, itemManager, null, onAlertFilter);
+	}
+
+	public ResultList(GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
+		ItemIconLoader iconLoader, BiConsumer<Integer, Boolean> onAlertFilter)
 	{
 		super(new BorderLayout());
 		this.tab = tab;
 		this.theme = theme;
 		this.itemManager = itemManager;
+		this.iconLoader = iconLoader;
 		this.onAlertFilter = onAlertFilter;
 		setOpaque(false);
 		cards.setLayout(new BoxLayout(cards, BoxLayout.Y_AXIS));
@@ -52,17 +64,19 @@ public final class ResultList extends JPanel
 		scrollPane.setBorder(null);
 		scrollPane.getVerticalScrollBar().setUnitIncrement(16);
 		scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+		scrollPane.getVerticalScrollBar().addAdjustmentListener(event -> loadMoreAtBottom());
 		add(scrollPane, BorderLayout.CENTER);
 		loadMore.setFont(theme.bodyFont);
 		loadMore.setForeground(theme.ACCENT);
 		loadMore.setVisible(false);
-		loadMore.addActionListener(event -> loadMoreAction.run());
+		loadMore.addActionListener(event -> requestLoadMore());
 		add(loadMore, BorderLayout.SOUTH);
 	}
 
 	public void render(List<?> items, long cash, Set<String> unseen, boolean append, boolean hasMore)
 	{
 		this.cash = cash;
+		this.hasMore = hasMore;
 		if (!append)
 		{
 			cards.setLayout(new BoxLayout(cards, BoxLayout.Y_AXIS));
@@ -98,8 +112,8 @@ public final class ResultList extends JPanel
 				ResultCard card = cardById.get(id);
 				if (card == null)
 				{
-					card = new ResultCard(item, tab, theme, itemManager, cash, isUnseen(item), onAlertFilter,
-						this::toggleExpanded);
+					card = new ResultCard(item, tab, theme, itemManager, iconLoader, cash, isUnseen(item),
+						onAlertFilter, this::toggleExpanded);
 					cardById.put(id, card);
 				}
 				else
@@ -129,11 +143,15 @@ public final class ResultList extends JPanel
 
 	public void setLoading(boolean loading)
 	{
+		this.loading = loading;
 		loadMore.setEnabled(!loading);
+		if (!loading) loadMorePending = false;
 	}
 
 	public void showSkeletons()
 	{
+		hasMore = false;
+		loadMorePending = false;
 		cards.setLayout(new BoxLayout(cards, BoxLayout.Y_AXIS));
 		cards.setPreferredSize(null);
 		cards.removeAll();
@@ -145,6 +163,7 @@ public final class ResultList extends JPanel
 			if (i < 5) cards.add(Box.createRigidArea(new Dimension(0, theme.CARD_GAP)));
 		}
 		loadMore.setVisible(false);
+		scrollPane.getVerticalScrollBar().setValue(0);
 		revalidate();
 		repaint();
 	}
@@ -156,6 +175,7 @@ public final class ResultList extends JPanel
 
 	public void showNotice(String title, String message, String actionText, Runnable action)
 	{
+		hasMore = false;
 		cards.removeAll();
 		cardById.clear();
 		expanded = null;
@@ -191,6 +211,29 @@ public final class ResultList extends JPanel
 	public JScrollPane getScrollPane()
 	{
 		return scrollPane;
+	}
+
+	private void loadMoreAtBottom()
+	{
+		javax.swing.JScrollBar scrollbar = scrollPane.getVerticalScrollBar();
+		int bottom = scrollbar.getMaximum() - scrollbar.getVisibleAmount();
+		if (bottom > 0 && bottom - scrollbar.getValue() <= LOAD_MORE_THRESHOLD)
+		{
+			requestLoadMore();
+		}
+	}
+
+	private void requestLoadMore()
+	{
+		if (!hasMore || loading || loadMorePending)
+		{
+			return;
+		}
+		loadMorePending = true;
+		loadMoreAction.run();
+		SwingUtilities.invokeLater(() -> {
+			if (!loading) loadMorePending = false;
+		});
 	}
 
 	private void toggleExpanded(ResultCard card)

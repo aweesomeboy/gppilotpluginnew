@@ -8,19 +8,27 @@ import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import com.google.gson.reflect.TypeToken;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.TreeSet;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import okhttp3.Call;
 import okhttp3.Callback;
 import okhttp3.HttpUrl;
@@ -33,6 +41,8 @@ public final class GpPilotClient
 {
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GpPilotClient.class);
 	public static final String BASE_URL = "https://gppilot.lovable.app/api/public";
+	static final long CACHE_TTL_MILLIS = 60_000L;
+	static final int MAX_CACHE_ENTRIES = 50;
 
 	public enum Tab
 	{
@@ -75,13 +85,29 @@ public final class GpPilotClient
 
 	private final OkHttpClient client;
 	private final Gson gson;
-	private final ConcurrentHashMap<Tab, Call> activeCalls = new ConcurrentHashMap<>();
-	private final ConcurrentHashMap<Tab, AtomicLong> sequences = new ConcurrentHashMap<>();
+	private final String baseUrl;
+	private final LongSupplier clock;
+	private final Map<Tab, AtomicLong> sequences = new EnumMap<>(Tab.class);
+	private final Map<Tab, Subscription> subscriptions = new EnumMap<>(Tab.class);
+	private final Map<String, InFlight> inFlight = new HashMap<>();
+	private final LinkedHashMap<String, CachedResponse> responseCache = new LinkedHashMap<>(16, .75f, true);
 
 	public GpPilotClient(OkHttpClient client, Gson gson)
 	{
+		this(client, gson, BASE_URL, System::currentTimeMillis);
+	}
+
+	GpPilotClient(OkHttpClient client, Gson gson, String baseUrl)
+	{
+		this(client, gson, baseUrl, System::currentTimeMillis);
+	}
+
+	GpPilotClient(OkHttpClient client, Gson gson, String baseUrl, LongSupplier clock)
+	{
 		this.client = client;
 		this.gson = gson;
+		this.baseUrl = baseUrl;
+		this.clock = clock;
 		for (Tab tab : Tab.values())
 		{
 			sequences.put(tab, new AtomicLong());
@@ -95,16 +121,20 @@ public final class GpPilotClient
 		{
 			throw new IllegalArgumentException("Unknown GpPilot endpoint");
 		}
-		HttpUrl base = HttpUrl.parse(BASE_URL);
-		HttpUrl.Builder builder = base.newBuilder().addPathSegment(endpoint);
-		for (Map.Entry<String, ?> entry : parameters.entrySet())
+		HttpUrl base = HttpUrl.parse(baseUrl);
+		if (base == null)
 		{
-			String key = entry.getKey();
-			if (!allowed.contains(key) || entry.getValue() == null)
+			throw new IllegalArgumentException("Invalid GpPilot base URL");
+		}
+		HttpUrl.Builder builder = base.newBuilder().addPathSegment(endpoint);
+		for (String key : new TreeSet<>(parameters.keySet()))
+		{
+			Object raw = parameters.get(key);
+			if (!allowed.contains(key) || raw == null)
 			{
 				continue;
 			}
-			String value = normalize(endpoint, key, String.valueOf(entry.getValue()));
+			String value = normalize(endpoint, key, String.valueOf(raw));
 			if (value != null && !value.isEmpty())
 			{
 				builder.addQueryParameter(key, value);
@@ -143,73 +173,117 @@ public final class GpPilotClient
 	{
 		AtomicLong sequence = sequences.get(tab);
 		long requestSequence = sequence.incrementAndGet();
-		Call previous = activeCalls.remove(tab);
-		if (previous != null)
+		HttpUrl url = buildUrl(endpoint, parameters);
+		String key = url.toString();
+		CachedResponse cached;
+		InFlight flight = null;
+		boolean startCall = false;
+		boolean freshCache;
+		synchronized (this)
 		{
-			previous.cancel();
+			Subscription previous = subscriptions.remove(tab);
+			InFlight reusableFlight = null;
+			if (previous != null)
+			{
+				if (previous.key.equals(key))
+				{
+					previous.flight.subscribers.remove(previous.subscriber);
+					reusableFlight = previous.flight;
+				}
+				else
+				{
+					detach(previous);
+				}
+			}
+			cached = responseCache.get(key);
+			freshCache = cached != null && cached.expiresAt > clock.getAsLong();
+			if (!freshCache)
+			{
+				flight = reusableFlight != null && inFlight.get(key) == reusableFlight
+					? reusableFlight : inFlight.get(key);
+				if (flight == null)
+				{
+					Call call = client.newCall(new Request.Builder().url(url).get().build());
+					flight = new InFlight(key, call);
+					inFlight.put(key, flight);
+					startCall = true;
+				}
+				Subscriber<T> subscriber = new Subscriber<>(tab, requestSequence, type, callback, flight);
+				flight.subscribers.add(subscriber);
+				subscriptions.put(tab, new Subscription(key, subscriber, flight));
+			}
 		}
-
-		Request request = new Request.Builder().url(buildUrl(endpoint, parameters)).get().build();
-		Call call = client.newCall(request);
-		activeCalls.put(tab, call);
-		call.enqueue(new Callback()
+		if (freshCache)
 		{
-			@Override
-			public void onFailure(Call failedCall, IOException e)
+			notifyCached(tab, requestSequence, type, cached.json, false, callback);
+			return;
+		}
+		if (cached != null)
+		{
+			notifyCached(tab, requestSequence, type, cached.json, true, callback);
+		}
+		if (startCall)
+		{
+			InFlight callFlight = flight;
+			callFlight.call.enqueue(new Callback()
 			{
-				activeCalls.remove(tab, failedCall);
-				if (!failedCall.isCanceled() && sequence.get() == requestSequence)
+				@Override
+				public void onFailure(Call failedCall, IOException e)
 				{
-					callback.accept(ApiResult.networkError(e));
+					finish(callFlight, ApiResult.networkError(e), null);
 				}
-			}
 
-			@Override
-			public void onResponse(Call responseCall, Response response)
-			{
-				ApiResult<T> result;
-				try (Response closeableResponse = response)
+				@Override
+				public void onResponse(Call responseCall, Response response)
 				{
-					ResponseBody body = closeableResponse.body();
-					String json = body == null ? "" : body.string();
-					if (closeableResponse.code() == 400)
+					try (Response closeableResponse = response)
 					{
-						result = ApiResult.badRequest(parseDetails(json));
+						ResponseBody body = closeableResponse.body();
+						String json = body == null ? "" : body.string();
+						int code = closeableResponse.code();
+						ApiResult<?> result;
+						if (code == 400)
+						{
+							result = ApiResult.badRequest(parseDetails(json));
+						}
+						else if (code == 429)
+						{
+							result = ApiResult.rateLimited(parseRetryAfter(closeableResponse.header("Retry-After")));
+						}
+						else if (code == 502 || code >= 500)
+						{
+							result = ApiResult.unavailable();
+						}
+						else if (!closeableResponse.isSuccessful())
+						{
+							result = ApiResult.networkError(new IOException("GpPilot returned HTTP " + code));
+						}
+						else
+						{
+							finish(callFlight, ApiResult.success(null), json);
+							return;
+						}
+						finish(callFlight, result, null);
 					}
-					else if (closeableResponse.code() == 502 || closeableResponse.code() >= 500)
+					catch (IOException e)
 					{
-						result = ApiResult.unavailable();
-					}
-					else if (!closeableResponse.isSuccessful())
-					{
-						result = ApiResult.networkError(new IOException("GpPilot returned HTTP " + closeableResponse.code()));
-					}
-					else
-					{
-						result = ApiResult.success(gson.fromJson(json, type));
+						finish(callFlight, ApiResult.networkError(e), null);
 					}
 				}
-				catch (IOException | JsonParseException e)
-				{
-					log.debug("Unable to parse GpPilot response", e);
-					result = ApiResult.networkError(e);
-				}
-				activeCalls.remove(tab, responseCall);
-				if (!responseCall.isCanceled() && sequence.get() == requestSequence)
-				{
-					callback.accept(result);
-				}
-			}
-		});
+			});
+		}
 	}
 
 	public void cancel(Tab tab)
 	{
 		sequences.get(tab).incrementAndGet();
-		Call call = activeCalls.remove(tab);
-		if (call != null)
+		synchronized (this)
 		{
-			call.cancel();
+			Subscription subscription = subscriptions.remove(tab);
+			if (subscription != null)
+			{
+				detach(subscription);
+			}
 		}
 	}
 
@@ -218,6 +292,230 @@ public final class GpPilotClient
 		for (Tab tab : Tab.values())
 		{
 			cancel(tab);
+		}
+	}
+
+	private void detach(Subscription subscription)
+	{
+		subscription.flight.subscribers.remove(subscription.subscriber);
+		if (subscription.flight.subscribers.isEmpty()
+			&& inFlight.remove(subscription.key, subscription.flight))
+		{
+			subscription.flight.call.cancel();
+		}
+	}
+
+	private void finish(InFlight flight, ApiResult<?> result, String json)
+	{
+		List<Subscriber<?>> candidates;
+		synchronized (this)
+		{
+			if (inFlight.get(flight.key) != flight) return;
+			candidates = new ArrayList<>(flight.subscribers);
+		}
+		boolean validJson = json != null && isValidJson(json, candidates);
+		List<Subscriber<?>> subscribers;
+		synchronized (this)
+		{
+			if (inFlight.remove(flight.key, flight))
+			{
+				for (Subscriber<?> subscriber : flight.subscribers)
+				{
+					Subscription subscription = subscriptions.get(subscriber.tab);
+					if (subscription != null && subscription.subscriber == subscriber)
+					{
+						subscriptions.remove(subscriber.tab);
+					}
+				}
+				subscribers = new ArrayList<>(flight.subscribers);
+				flight.subscribers.clear();
+				if (validJson)
+				{
+					responseCache.put(flight.key, new CachedResponse(json, clock.getAsLong() + CACHE_TTL_MILLIS));
+					while (responseCache.size() > MAX_CACHE_ENTRIES)
+					{
+						responseCache.remove(responseCache.keySet().iterator().next());
+					}
+				}
+			}
+			else
+			{
+				return;
+			}
+		}
+		for (Subscriber<?> subscriber : subscribers)
+		{
+			notifySubscriber(subscriber, result, json);
+		}
+	}
+
+	synchronized int cacheSize()
+	{
+		return responseCache.size();
+	}
+
+	private <T> void notifyCached(Tab tab, long sequence, Type type, String json, boolean stale,
+		Consumer<ApiResult<T>> callback)
+	{
+		if (sequences.get(tab).get() != sequence)
+		{
+			return;
+		}
+		try
+		{
+			T value = gson.fromJson(json, type);
+			if (value != null && sequences.get(tab).get() == sequence)
+			{
+				callback.accept(ApiResult.cached(value, stale));
+			}
+		}
+		catch (JsonParseException e)
+		{
+			log.debug("Unable to parse cached GpPilot response", e);
+		}
+	}
+
+	private <T> boolean notifySubscriber(Subscriber<T> subscriber, ApiResult<?> result, String json)
+	{
+		if (sequences.get(subscriber.tab).get() != subscriber.sequence)
+		{
+			return false;
+		}
+		ApiResult<T> typedResult;
+		boolean validJson = false;
+		if (json != null)
+		{
+			try
+			{
+				T value = gson.fromJson(json, subscriber.type);
+				if (value == null)
+				{
+					typedResult = ApiResult.networkError(new IOException("GpPilot returned an empty response"));
+				}
+				else
+				{
+					typedResult = ApiResult.success(value);
+					validJson = true;
+				}
+			}
+			catch (JsonParseException e)
+			{
+				log.debug("Unable to parse GpPilot response", e);
+				typedResult = ApiResult.networkError(e);
+			}
+		}
+		else
+		{
+			typedResult = cast(result);
+		}
+		try
+		{
+			subscriber.callback.accept(typedResult);
+		}
+		catch (RuntimeException e)
+		{
+			log.debug("GpPilot response callback failed", e);
+		}
+		return validJson;
+	}
+
+	private boolean isValidJson(String json, List<Subscriber<?>> subscribers)
+	{
+		for (Subscriber<?> subscriber : subscribers)
+		{
+			try
+			{
+				Object value = gson.fromJson(json, subscriber.type);
+				if (value != null) return true;
+			}
+			catch (JsonParseException e)
+			{
+				log.debug("Unable to validate GpPilot response for caching", e);
+			}
+		}
+		return false;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T> ApiResult<T> cast(ApiResult<?> result)
+	{
+		return (ApiResult<T>) result;
+	}
+
+	private static long parseRetryAfter(String value)
+	{
+		if (value == null || value.trim().isEmpty())
+		{
+			return 0;
+		}
+		try
+		{
+			long seconds = Long.parseLong(value.trim());
+			return System.currentTimeMillis() + Math.max(0, seconds) * 1000L;
+		}
+		catch (NumberFormatException ignored)
+		{
+			SimpleDateFormat format = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US);
+			format.setTimeZone(TimeZone.getTimeZone("GMT"));
+			Date retryAt = format.parse(value, new ParsePosition(0));
+			return retryAt == null ? 0 : Math.max(System.currentTimeMillis(), retryAt.getTime());
+		}
+	}
+
+	private static final class CachedResponse
+	{
+		private final String json;
+		private final long expiresAt;
+
+		private CachedResponse(String json, long expiresAt)
+		{
+			this.json = json;
+			this.expiresAt = expiresAt;
+		}
+	}
+
+	private static final class InFlight
+	{
+		private final String key;
+		private final Call call;
+		private final List<Subscriber<?>> subscribers = new ArrayList<>();
+
+		private InFlight(String key, Call call)
+		{
+			this.key = key;
+			this.call = call;
+		}
+	}
+
+	private static final class Subscription
+	{
+		private final String key;
+		private final Subscriber<?> subscriber;
+		private final InFlight flight;
+
+		private Subscription(String key, Subscriber<?> subscriber, InFlight flight)
+		{
+			this.key = key;
+			this.subscriber = subscriber;
+			this.flight = flight;
+		}
+	}
+
+	private static final class Subscriber<T>
+	{
+		private final Tab tab;
+		private final long sequence;
+		private final Type type;
+		private final Consumer<ApiResult<T>> callback;
+		private final InFlight flight;
+
+		private Subscriber(Tab tab, long sequence, Type type, Consumer<ApiResult<T>> callback, InFlight flight)
+		{
+			this.tab = tab;
+			this.sequence = sequence;
+			this.type = type;
+			this.callback = callback;
+			this.flight = flight;
 		}
 	}
 
@@ -293,7 +591,8 @@ public final class GpPilotClient
 		{
 			try
 			{
-				double number = Double.parseDouble(value);
+				BigDecimal decimal = new BigDecimal(value);
+				double number = decimal.doubleValue();
 				if (!Double.isFinite(number) || number < 0 || (number == 0 && !"limit".equals(key)))
 				{
 					return null;
@@ -307,7 +606,7 @@ public final class GpPilotClient
 				{
 					return null;
 				}
-				return value;
+				return decimal.stripTrailingZeros().toPlainString();
 			}
 			catch (NumberFormatException e)
 			{
@@ -328,7 +627,7 @@ public final class GpPilotClient
 		{
 			return null;
 		}
-		LinkedHashSet<String> unique = new LinkedHashSet<>();
+		Set<String> unique = numeric ? new TreeSet<>() : new TreeSet<>();
 		for (String token : value.split(","))
 		{
 			String part = token.trim();
@@ -340,9 +639,10 @@ public final class GpPilotClient
 			{
 				try
 				{
-					if (Integer.parseInt(part) > 0)
+					int id = Integer.parseInt(part);
+					if (id > 0)
 					{
-						unique.add(part);
+						unique.add(Integer.toString(id));
 					}
 				}
 				catch (NumberFormatException ignored)

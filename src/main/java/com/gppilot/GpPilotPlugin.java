@@ -248,7 +248,6 @@ public class GpPilotPlugin extends Plugin
 		{
 			log.debug("GpPilot icon resource is unavailable; using the generated fallback", e);
 		}
-		// TODO: Add a 16x16 optimized gold-coin/up-arrow icon at src/main/resources/com/gppilot/icon.png.
 		BufferedImage fallback = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D graphics = fallback.createGraphics();
 		try

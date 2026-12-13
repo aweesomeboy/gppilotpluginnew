@@ -17,7 +17,6 @@ public final class Badge extends JLabel
 		setBackground(background);
 		setOpaque(false);
 		setBorder(javax.swing.BorderFactory.createEmptyBorder(1, 3, 1, 3));
-		setToolTipText(text);
 	}
 
 	@Override

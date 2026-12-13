@@ -56,6 +56,21 @@ public class ResultCardTest
 			location.x + buyPrice.getWidth() <= card.getWidth());
 	}
 
+	@Test
+	public void signalBadgeDoesNotShowRedundantTooltip()
+	{
+		FlipItem item = new FlipItem();
+		item.name = "Example";
+		item.signal = "dump";
+		ResultCard card = new ResultCard(item, GpPilotClient.Tab.FLIPS, new GpPilotTheme(),
+			null, 0, false, null, ignored -> { });
+
+		JLabel badge = findLabel(card, "DUMP");
+		assertNotNull(badge);
+		assertNull("The badge text is already visible; its tooltip obscures nearby cards",
+			badge.getToolTipText());
+	}
+
 	private static FluxItem fluxItem()
 	{
 		FluxItem item = new FluxItem();

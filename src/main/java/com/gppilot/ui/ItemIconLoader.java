@@ -1,5 +1,6 @@
 package com.gppilot.ui;
 
+import com.gppilot.api.GpPilotClient;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -23,6 +24,7 @@ import okhttp3.ResponseBody;
 public final class ItemIconLoader
 {
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ItemIconLoader.class);
+	private static final HttpUrl API_BASE = HttpUrl.parse(GpPilotClient.BASE_URL);
 	private static final int MAX_CACHE_ENTRIES = 200;
 	private static final int MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 	private static final int MAX_DIMENSION = 512;
@@ -41,7 +43,8 @@ public final class ItemIconLoader
 	void load(int itemId, String url, java.util.function.Consumer<BufferedImage> callback)
 	{
 		HttpUrl parsed = url == null ? null : HttpUrl.parse(url);
-		if (itemId <= 0 || parsed == null || !"https".equals(parsed.scheme()))
+		if (itemId <= 0 || parsed == null || !"https".equals(parsed.scheme())
+			|| API_BASE == null || !API_BASE.host().equals(parsed.host()))
 		{
 			return;
 		}

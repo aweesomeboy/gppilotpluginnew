@@ -65,6 +65,9 @@ public final class GeSlotHighlightOverlay extends Overlay
 		Graphics2D g = (Graphics2D) graphics.create();
 		try
 		{
+			// RuneLite translates overlay graphics to this overlay's origin; widget bounds are canvas-relative.
+			Rectangle overlayBounds = getBounds();
+			g.translate(-overlayBounds.x, -overlayBounds.y);
 			for (SlotBounds slot : slotBounds)
 			{
 				if (slot.display.offer == null)

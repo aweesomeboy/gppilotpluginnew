@@ -342,7 +342,9 @@ public final class FilterBar extends JPanel
 			updateSortButton();
 			if (!adjustingSort && !adjustingFilters) notifyChanged(false);
 		});
+		adjustingFilters = true;
 		category.setSelectedIndex(0);
+		adjustingFilters = false;
 		updateCategoryChips();
 	}
 

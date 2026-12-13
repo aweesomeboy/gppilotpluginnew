@@ -26,6 +26,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -50,6 +51,7 @@ public final class GpPilotPanel extends PluginPanel
 	private final ConfigManager configManager;
 	private final GpPilotTheme theme;
 	private final ItemManager itemManager;
+	private final ItemIconLoader iconLoader;
 	private final HeaderBar header;
 	private final JPanel tabButtons = new JPanel(new GridLayout(1, 5, 0, 0));
 	private final JPanel tabPages = new JPanel(new CardLayout());
@@ -75,7 +77,7 @@ public final class GpPilotPanel extends PluginPanel
 
 	public GpPilotPanel(GpPilotClient api, GpPilotConfig config, ConfigManager configManager,
 		ItemManager itemManager, GpPilotTheme theme, java.util.concurrent.ScheduledExecutorService executor,
-		SlotTrackerService slotTrackerService)
+		SlotTrackerService slotTrackerService, ItemIconLoader iconLoader)
 	{
 		super(false);
 		this.api = api;
@@ -84,6 +86,7 @@ public final class GpPilotPanel extends PluginPanel
 		this.configManager = configManager;
 		this.itemManager = itemManager;
 		this.theme = theme;
+		this.iconLoader = iconLoader;
 		setLayout(new BorderLayout(0, 4));
 		setBackground(theme.PANEL);
 		setBorder(BorderFactory.createEmptyBorder(theme.PANEL_PADDING, theme.PANEL_PADDING,
@@ -109,7 +112,7 @@ public final class GpPilotPanel extends PluginPanel
 			TabState state = createState(tab, executor);
 			states.put(tab, state);
 		}
-		alertsTab = new AlertsTab(theme, itemManager, this::updateAlertFilter,
+		alertsTab = new AlertsTab(theme, itemManager, iconLoader, this::updateAlertFilter,
 			() -> configManager.setConfiguration("gppilot", "enableAlerts", true));
 		buildTabs();
 		buildPages();
@@ -134,16 +137,17 @@ public final class GpPilotPanel extends PluginPanel
 			return;
 		}
 		TabState state = states.get(selected);
-		if (state.lastFetched == 0)
+		if (!config.autoRefresh() && state.lastFetched > 0) return;
+		long now = System.currentTimeMillis();
+		if (state.loading || state.validationRejected || now < state.nextRetryAt || now < state.retryAfterAt
+			|| now - state.lastAutomaticRequest < FRESHNESS_MILLIS)
 		{
-			refreshCurrent(false, false);
 			return;
 		}
-		if (!config.autoRefresh()) return;
-		long wait = Math.max(config.refreshMinutes() * 60_000L,
-			state.failures >= 3 ? 5 * 60_000L : FRESHNESS_MILLIS);
-		if (!state.loading && System.currentTimeMillis() - state.lastFetched >= wait)
+		long wait = Math.max(config.refreshMinutes() * 60_000L, FRESHNESS_MILLIS);
+		if (state.lastFetched == 0 || now - state.lastFetched >= wait)
 		{
+			state.lastAutomaticRequest = now;
 			refreshCurrent(false, false);
 		}
 		refreshBadge();
@@ -252,6 +256,7 @@ public final class GpPilotPanel extends PluginPanel
 		for (TabState state : states.values())
 		{
 			state.filters.dispose();
+			api.cancel(state.tab);
 		}
 	}
 
@@ -317,12 +322,24 @@ public final class GpPilotPanel extends PluginPanel
 
 	private TabState createState(GpPilotClient.Tab tab, java.util.concurrent.ScheduledExecutorService executor)
 	{
-		TabState state = new TabState(tab, theme, itemManager, this::updateAlertFilter);
+		TabState state = new TabState(tab, theme, itemManager, iconLoader, this::updateAlertFilter);
 		state.filters = new FilterBar(tab, config, theme, executor, manual -> {
 			state.offset = 0;
 			if (selected == tab) refreshCurrent(manual, false);
-		});
+		}, () -> cancelPending(state));
 		return state;
+	}
+
+	private void cancelPending(TabState state)
+	{
+		api.cancel(state.tab);
+		state.requestGeneration++;
+		if (state.loading)
+		{
+			state.loading = false;
+			state.results.setLoading(false);
+			if (selected == state.tab) header.setLoading(false);
+		}
 	}
 
 	private void selectTab(GpPilotClient.Tab tab, boolean persist)
@@ -403,16 +420,45 @@ public final class GpPilotPanel extends PluginPanel
 			return;
 		}
 		TabState state = states.get(selected);
-		if (manual && System.currentTimeMillis() - state.lastManual < 5_000L) return;
-		if (manual) state.lastManual = System.currentTimeMillis();
+		GpPilotClient.Tab tab = selected;
+		String endpoint = endpoint(tab);
+		Map<String, Object> parameters = state.filters.parameters();
+		parameters.put("limit", PAGE_SIZE);
+		String filterKey = api.buildUrl(endpoint, parameters).toString();
+		boolean queryChanged = !append && !Objects.equals(state.filterKey, filterKey);
+		if (queryChanged)
+		{
+			state.filterKey = filterKey;
+			state.items.clear();
+			state.offset = 0;
+			state.total = 0;
+			state.priceUpdatedAt = 0;
+			state.lastFetched = 0;
+			state.errorTitle = null;
+			state.errorDetails = Collections.emptyList();
+			state.failed = false;
+			state.hasMore = false;
+			state.expiredCacheDisplayed = false;
+			state.failures = 0;
+			state.validationRejected = false;
+			state.nextRetryAt = 0;
+			state.retryAfterAt = 0;
+		}
+		long now = System.currentTimeMillis();
+		if (now < state.retryAfterAt || (!manual && (state.validationRejected || now < state.nextRetryAt)))
+		{
+			return;
+		}
+		if (manual && !queryChanged && now - state.lastManual < 5_000L) return;
+		if (manual) state.lastManual = now;
+		long requestGeneration = ++state.requestGeneration;
 		state.loading = true;
 		state.results.setLoading(true);
 		state.filters.clearErrors();
+		if (manual) state.validationRejected = false;
 		if (state.items.isEmpty() && !append) state.results.showSkeletons();
 		state.bannerSlot.removeAll();
 		header.setLoading(true);
-		Map<String, Object> parameters = state.filters.parameters();
-		parameters.put("limit", PAGE_SIZE);
 		if (append)
 		{
 			parameters.put("offset", state.offset + PAGE_SIZE);
@@ -425,27 +471,34 @@ public final class GpPilotPanel extends PluginPanel
 		{
 			case FLIPS:
 				api.fetchPage(GpPilotClient.Tab.FLIPS, "flips", parameters, FlipItem.class,
-					result -> handleResult(state, append, result));
+					result -> handleResult(state, append, filterKey, requestGeneration, result));
 				break;
 			case ALCH:
 				api.fetchPage(GpPilotClient.Tab.ALCH, "alch", parameters, AlchItem.class,
-					result -> handleResult(state, append, result));
+					result -> handleResult(state, append, filterKey, requestGeneration, result));
 				break;
 			case FLUX:
 				api.fetchPage(GpPilotClient.Tab.FLUX, "flux", parameters, FluxItem.class,
-					result -> handleResult(state, append, result));
+					result -> handleResult(state, append, filterKey, requestGeneration, result));
 				break;
 			default:
 				break;
 		}
 	}
 
-	private <T> void handleResult(TabState state, boolean append, ApiResult<PageResponse<T>> result)
+	private <T> void handleResult(TabState state, boolean append, String filterKey, long requestGeneration,
+		ApiResult<PageResponse<T>> result)
 	{
 		SwingUtilities.invokeLater(() -> {
-			state.loading = false;
-			state.results.setLoading(false);
-			state.lastFetched = System.currentTimeMillis();
+			if (state.requestGeneration != requestGeneration || !Objects.equals(state.filterKey, filterKey))
+			{
+				return;
+			}
+			if (!result.isStaleCache())
+			{
+				state.loading = false;
+				state.results.setLoading(false);
+			}
 			if (!result.isSuccess())
 			{
 				log.debug("GpPilot {} request failed: {}", state.tab, result.getKind());
@@ -453,12 +506,19 @@ public final class GpPilotPanel extends PluginPanel
 				state.failed = true;
 				if (result.getKind() == ApiResult.Kind.BAD_REQUEST)
 				{
+					state.validationRejected = true;
 					state.errorTitle = "A filter value was rejected";
 					state.errorDetails = result.getDetails();
 					state.filters.markRejected(result.getDetails());
 				}
 				else
 				{
+					long backoff = Math.min(5 * 60_000L, 5_000L << Math.min(6, state.failures - 1));
+					state.nextRetryAt = System.currentTimeMillis() + backoff;
+					if (result.getKind() == ApiResult.Kind.RATE_LIMITED)
+					{
+						state.retryAfterAt = Math.max(state.nextRetryAt, result.getRetryAfterMillis());
+					}
 					state.errorTitle = "GpPilot is unreachable · showing last results";
 					state.errorDetails = Collections.emptyList();
 				}
@@ -471,6 +531,8 @@ public final class GpPilotPanel extends PluginPanel
 				log.debug("GpPilot {} request returned an empty response", state.tab);
 				state.failures++;
 				state.failed = true;
+				state.nextRetryAt = System.currentTimeMillis()
+					+ Math.min(5 * 60_000L, 5_000L << Math.min(6, state.failures - 1));
 				state.errorTitle = "GpPilot is unreachable · showing last results";
 				state.errorDetails = Collections.emptyList();
 				renderState(state);
@@ -478,11 +540,18 @@ public final class GpPilotPanel extends PluginPanel
 			}
 			state.failed = false;
 			state.failures = 0;
+			state.validationRejected = false;
+			state.nextRetryAt = 0;
+			state.retryAfterAt = 0;
 			state.errorTitle = null;
 			state.errorDetails = Collections.emptyList();
 			state.priceUpdatedAt = parseTime(page.priceUpdatedAt);
-			state.updatedAt = System.currentTimeMillis();
-			state.lastFetched = state.updatedAt;
+			state.expiredCacheDisplayed = result.isStaleCache();
+			if (!result.isCached() || !result.isStaleCache())
+			{
+				state.updatedAt = System.currentTimeMillis();
+				state.lastFetched = state.updatedAt;
+			}
 			if (!append) state.items.clear();
 			if (page.items != null)
 			{
@@ -507,6 +576,11 @@ public final class GpPilotPanel extends PluginPanel
 		{
 			state.bannerSlot.add(new StateBanner(state.errorTitle, state.errorDetails, false,
 				() -> refreshCurrent(true, false), theme));
+		}
+		if (state.expiredCacheDisplayed)
+		{
+			state.bannerSlot.add(new StateBanner("Showing expired cached results · refreshing",
+				Collections.emptyList(), true, () -> refreshCurrent(true, false), theme));
 		}
 		if (state.priceUpdatedAt > 0 && System.currentTimeMillis() - state.priceUpdatedAt > 10 * 60_000L)
 		{
@@ -544,6 +618,17 @@ public final class GpPilotPanel extends PluginPanel
 		updateKpis();
 	}
 
+	private static String endpoint(GpPilotClient.Tab tab)
+	{
+		switch (tab)
+		{
+			case FLIPS: return "flips";
+			case ALCH: return "alch";
+			case FLUX: return "flux";
+			default: throw new IllegalArgumentException("Tab has no result endpoint: " + tab);
+		}
+	}
+
 	private String summary(TabState state, PageResponse<?> page)
 	{
 		if (state.tab == GpPilotClient.Tab.FLIPS)
@@ -557,6 +642,7 @@ public final class GpPilotPanel extends PluginPanel
 				if (flip.netProfit != null) best = Math.max(best, flip.netProfit);
 				if (flip.roiPercent != null) { roi += flip.roiPercent; count++; }
 			}
+
 			return state.total + " results · best " + Format.signedProfit(best) + " · avg ROI "
 				+ Format.percent(count == 0 ? null : roi / count);
 		}
@@ -716,20 +802,27 @@ public final class GpPilotPanel extends PluginPanel
 		private long total;
 		private long lastFetched;
 		private long lastManual;
+		private long lastAutomaticRequest;
+		private long nextRetryAt;
+		private long retryAfterAt;
 		private long updatedAt;
 		private long priceUpdatedAt;
+		private long requestGeneration;
 		private boolean loading;
 		private boolean failed;
 		private boolean hasMore;
+		private boolean validationRejected;
+		private boolean expiredCacheDisplayed;
 		private int failures;
+		private String filterKey;
 		private String errorTitle;
 		private List<String> errorDetails = Collections.emptyList();
 
 		private TabState(GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
-			java.util.function.BiConsumer<Integer, Boolean> onAlertFilter)
+			ItemIconLoader iconLoader, java.util.function.BiConsumer<Integer, Boolean> onAlertFilter)
 		{
 			this.tab = tab;
-			this.results = new ResultList(tab, theme, itemManager, onAlertFilter);
+			this.results = new ResultList(tab, theme, itemManager, iconLoader, onAlertFilter);
 			bannerSlot.setLayout(new javax.swing.BoxLayout(bannerSlot, javax.swing.BoxLayout.Y_AXIS));
 			bannerSlot.setOpaque(false);
 		}

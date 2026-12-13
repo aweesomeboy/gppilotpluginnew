@@ -38,6 +38,7 @@ public final class FilterBar extends JPanel
 	private final GpPilotConfig config;
 	private final GpPilotTheme theme;
 	private final Consumer<Boolean> onChanged;
+	private final Runnable onQuerySuperseded;
 	private final Debouncer debouncer;
 	private final JComboBox<String> category = new JComboBox<>();
 	private final JComboBox<String> sort = new JComboBox<>();
@@ -67,11 +68,18 @@ public final class FilterBar extends JPanel
 	public FilterBar(GpPilotClient.Tab tab, GpPilotConfig config, GpPilotTheme theme,
 		ScheduledExecutorService executor, Consumer<Boolean> onChanged)
 	{
+		this(tab, config, theme, executor, onChanged, () -> { });
+	}
+
+	public FilterBar(GpPilotClient.Tab tab, GpPilotConfig config, GpPilotTheme theme,
+		ScheduledExecutorService executor, Consumer<Boolean> onChanged, Runnable onQuerySuperseded)
+	{
 		super(new BorderLayout(0, 4));
 		this.tab = tab;
 		this.config = config;
 		this.theme = theme;
 		this.onChanged = onChanged;
+		this.onQuerySuperseded = onQuerySuperseded;
 		this.debouncer = new Debouncer(executor);
 		setOpaque(false);
 		build();
@@ -240,7 +248,8 @@ public final class FilterBar extends JPanel
 				clear.setVisible(!searchPlaceholder && !search.getText().isEmpty());
 				if (!searchPlaceholder)
 				{
-					debouncer.submit(() -> SwingUtilities.invokeLater(() -> notifyChanged(false)), 300, TimeUnit.MILLISECONDS);
+					onQuerySuperseded.run();
+					debouncer.submit(() -> SwingUtilities.invokeLater(() -> notifyChanged(false)), 250, TimeUnit.MILLISECONDS);
 				}
 			}
 			@Override public void insertUpdate(javax.swing.event.DocumentEvent event) { changed(); }
@@ -650,6 +659,7 @@ public final class FilterBar extends JPanel
 	{
 		updateActiveFilterCount();
 		if (adjustingFilters) return;
+		onQuerySuperseded.run();
 		onChanged.accept(manual);
 	}
 
@@ -677,7 +687,8 @@ public final class FilterBar extends JPanel
 	{
 		if (!adjustingFilters)
 		{
-			debouncer.submit(() -> SwingUtilities.invokeLater(() -> notifyChanged(false)), 300, TimeUnit.MILLISECONDS);
+			onQuerySuperseded.run();
+			debouncer.submit(() -> SwingUtilities.invokeLater(() -> notifyChanged(false)), 250, TimeUnit.MILLISECONDS);
 		}
 	}
 

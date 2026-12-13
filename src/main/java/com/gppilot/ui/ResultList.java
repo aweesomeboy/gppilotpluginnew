@@ -25,6 +25,7 @@ public final class ResultList extends JPanel
 {
 	private final GpPilotTheme theme;
 	private final ItemManager itemManager;
+	private final ItemIconLoader iconLoader;
 	private final GpPilotClient.Tab tab;
 	private final JPanel cards = new JPanel();
 	private final JScrollPane scrollPane;
@@ -39,10 +40,17 @@ public final class ResultList extends JPanel
 	public ResultList(GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
 		BiConsumer<Integer, Boolean> onAlertFilter)
 	{
+		this(tab, theme, itemManager, null, onAlertFilter);
+	}
+
+	public ResultList(GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
+		ItemIconLoader iconLoader, BiConsumer<Integer, Boolean> onAlertFilter)
+	{
 		super(new BorderLayout());
 		this.tab = tab;
 		this.theme = theme;
 		this.itemManager = itemManager;
+		this.iconLoader = iconLoader;
 		this.onAlertFilter = onAlertFilter;
 		setOpaque(false);
 		cards.setLayout(new BoxLayout(cards, BoxLayout.Y_AXIS));
@@ -98,8 +106,8 @@ public final class ResultList extends JPanel
 				ResultCard card = cardById.get(id);
 				if (card == null)
 				{
-					card = new ResultCard(item, tab, theme, itemManager, cash, isUnseen(item), onAlertFilter,
-						this::toggleExpanded);
+					card = new ResultCard(item, tab, theme, itemManager, iconLoader, cash, isUnseen(item),
+						onAlertFilter, this::toggleExpanded);
 					cardById.put(id, card);
 				}
 				else

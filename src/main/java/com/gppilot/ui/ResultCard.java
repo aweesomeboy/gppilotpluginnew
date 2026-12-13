@@ -21,6 +21,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
@@ -29,6 +30,7 @@ import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
+import javax.swing.ImageIcon;
 import javax.swing.SwingUtilities;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.util.AsyncBufferedImage;
@@ -38,6 +40,7 @@ public final class ResultCard extends JPanel
 {
 	private final GpPilotTheme theme;
 	private final ItemManager itemManager;
+	private final ItemIconLoader iconLoader;
 	private final GpPilotClient.Tab tab;
 	private final JLabel icon = new JLabel();
 	private final EllipsisLabel name = new EllipsisLabel();
@@ -74,8 +77,16 @@ public final class ResultCard extends JPanel
 	public ResultCard(Object item, GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
 		long cash, boolean unseen, BiConsumer<Integer, Boolean> onAlertFilter, Consumer<ResultCard> onExpand)
 	{
+		this(item, tab, theme, itemManager, null, cash, unseen, onAlertFilter, onExpand);
+	}
+
+	public ResultCard(Object item, GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
+		ItemIconLoader iconLoader, long cash, boolean unseen, BiConsumer<Integer, Boolean> onAlertFilter,
+		Consumer<ResultCard> onExpand)
+	{
 		this.theme = theme;
 		this.itemManager = itemManager;
+		this.iconLoader = iconLoader;
 		this.tab = tab;
 		this.item = item;
 		this.alert = item instanceof AlertItem;
@@ -166,10 +177,25 @@ public final class ResultCard extends JPanel
 		icon.setIcon(null);
 		icon.setText("");
 		int id = itemId();
+		String iconUrl = itemIconUrl();
 		if (id > 0)
 		{
-			AsyncBufferedImage image = itemManager.getImage(id);
-			image.addTo(icon);
+			AsyncBufferedImage image = itemManager == null ? null : itemManager.getImage(id);
+			if (image != null)
+			{
+				image.addTo(icon);
+			}
+			else if (iconLoader != null)
+			{
+				iconLoader.load(id, iconUrl, downloaded -> {
+					if (itemId() == id && Objects.equals(itemIconUrl(), iconUrl))
+					{
+						icon.setIcon(new ImageIcon(downloaded));
+						icon.revalidate();
+						icon.repaint();
+					}
+				});
+			}
 		}
 		String itemName = itemName();
 		name.setFullText(itemName);
@@ -454,6 +480,14 @@ public final class ResultCard extends JPanel
 		if (item instanceof AlchItem) return ((AlchItem) item).itemPath;
 		if (item instanceof FluxItem) return ((FluxItem) item).itemPath;
 		return ((AlertItem) item).itemPath;
+	}
+
+	private String itemIconUrl()
+	{
+		if (item instanceof FlipItem) return ((FlipItem) item).iconUrl;
+		if (item instanceof AlchItem) return ((AlchItem) item).iconUrl;
+		if (item instanceof FluxItem) return ((FluxItem) item).iconUrl;
+		return item instanceof AlertItem ? ((AlertItem) item).iconUrl : null;
 	}
 
 	private String signal()

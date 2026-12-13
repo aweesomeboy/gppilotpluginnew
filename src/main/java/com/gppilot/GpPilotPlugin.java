@@ -5,6 +5,7 @@ import com.gppilot.api.GpPilotClient;
 import com.gppilot.slots.SlotTrackerService;
 import com.gppilot.ui.GpPilotPanel;
 import com.gppilot.ui.GpPilotTheme;
+import com.gppilot.ui.ItemIconLoader;
 import com.google.gson.Gson;
 import com.google.inject.Provides;
 import java.awt.Graphics2D;
@@ -68,6 +69,7 @@ public class GpPilotPlugin extends Plugin
 	private ScheduledExecutorService executor;
 
 	private GpPilotClient api;
+	private ItemIconLoader itemIconLoader;
 	private volatile GpPilotPanel panel;
 	private AlertService alertService;
 	private SlotTrackerService slotTrackerService;
@@ -81,7 +83,14 @@ public class GpPilotPlugin extends Plugin
 	{
 		loggedIn = client.getGameState() == GameState.LOGGED_IN;
 		stopped = false;
-		api = new GpPilotClient(okHttpClient.newBuilder().callTimeout(15, TimeUnit.SECONDS).build(), gson);
+		OkHttpClient http = okHttpClient.newBuilder()
+			.connectTimeout(5, TimeUnit.SECONDS)
+			.readTimeout(10, TimeUnit.SECONDS)
+			.writeTimeout(10, TimeUnit.SECONDS)
+			.callTimeout(15, TimeUnit.SECONDS)
+			.build();
+		api = new GpPilotClient(http, gson);
+		itemIconLoader = new ItemIconLoader(http);
 		alertService = new AlertService(api, config, executor, notifier, chatMessageManager, clientThread,
 			() -> loggedIn,
 			fresh -> SwingUtilities.invokeLater(() -> {
@@ -106,7 +115,7 @@ public class GpPilotPlugin extends Plugin
 				return;
 			}
 			GpPilotPanel createdPanel = new GpPilotPanel(api, config, configManager, itemManager,
-				new GpPilotTheme(), executor, slotTrackerService);
+				new GpPilotTheme(), executor, slotTrackerService, itemIconLoader);
 			NavigationButton button = NavigationButton.builder()
 				.tooltip("GpPilot")
 				.icon(loadIcon())
@@ -155,6 +164,11 @@ public class GpPilotPlugin extends Plugin
 		{
 			api.cancelAll();
 			api = null;
+		}
+		if (itemIconLoader != null)
+		{
+			itemIconLoader.cancelAll();
+			itemIconLoader = null;
 		}
 		SwingUtilities.invokeLater(() -> {
 			GpPilotPanel current = panel;

@@ -5,18 +5,21 @@ import com.gppilot.api.GpPilotClient;
 import com.gppilot.util.Debouncer;
 import com.gppilot.util.Format;
 import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
-import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -52,6 +55,7 @@ public final class FilterBar extends JPanel
 	private JButton resetButton;
 	private JButton filtersToggle;
 	private JButton sortMenu;
+	private JPanel rows;
 	private final Map<String, JToggleButton> categoryButtons = new LinkedHashMap<>();
 	private final Border normalBorder = BorderFactory.createLineBorder(GpPilotTheme.BORDER);
 	private boolean descending = true;
@@ -263,9 +267,17 @@ public final class FilterBar extends JPanel
 		filtersToggle.setFocusPainted(false);
 		filtersToggle.addActionListener(event -> {
 			filtersExpanded = !filtersExpanded;
-			advanced.setVisible(filtersExpanded);
+			if (filtersExpanded)
+			{
+				rows.add(advanced);
+			}
+			else
+			{
+				rows.remove(advanced);
+			}
 			updateActiveFilterCount();
 			revalidate();
+			repaint();
 		});
 		resetButton = new JButton("Reset");
 		resetButton.setFont(theme.smallFont);
@@ -282,13 +294,14 @@ public final class FilterBar extends JPanel
 		sortMenu.addActionListener(event -> showSortPopup());
 		updateSortButton();
 
-		JPanel rows = new JPanel(new GridLayout(0, 1, 0, 4));
+		rows = new JPanel();
+		rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
 		rows.setOpaque(false);
 		JPanel searchAndFilter = new JPanel(new BorderLayout(4, 0));
 		searchAndFilter.setOpaque(false);
 		searchAndFilter.add(searchRow, BorderLayout.CENTER);
 		searchAndFilter.add(filtersToggle, BorderLayout.EAST);
-		rows.add(searchAndFilter);
+		addFixedHeightRow(searchAndFilter);
 
 		JPanel chips = new JPanel(new GridLayout(0, 4, 4, 4));
 		chips.setOpaque(false);
@@ -310,23 +323,22 @@ public final class FilterBar extends JPanel
 			categoryButtons.put(value, chip);
 			chips.add(chip);
 		}
-		rows.add(chips);
+		addFixedHeightRow(chips);
 		JPanel filterControls = new JPanel(new BorderLayout(2, 0));
 		filterControls.setOpaque(false);
 		activeFilters.setFont(theme.smallFont);
 		activeFilters.setForeground(theme.SECONDARY);
 		filterControls.add(activeFilters, BorderLayout.CENTER);
 		filterControls.add(resetButton, BorderLayout.EAST);
-		rows.add(filterControls);
+		addFixedHeightRow(filterControls);
 
 		JPanel meta = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
 		meta.setOpaque(false);
 		meta.add(sortMenu);
-		rows.add(meta);
+		addFixedHeightRow(meta);
 		advanced.setOpaque(false);
+		advanced.setAlignmentX(Component.LEFT_ALIGNMENT);
 		buildAdvanced();
-		advanced.setVisible(false);
-		rows.add(advanced);
 		add(rows, BorderLayout.CENTER);
 
 		category.addActionListener(event -> {
@@ -346,6 +358,15 @@ public final class FilterBar extends JPanel
 		category.setSelectedIndex(0);
 		adjustingFilters = false;
 		updateCategoryChips();
+	}
+
+	private void addFixedHeightRow(JPanel row)
+	{
+		row.setAlignmentX(Component.LEFT_ALIGNMENT);
+		Dimension preferred = row.getPreferredSize();
+		row.setMaximumSize(new Dimension(Integer.MAX_VALUE, preferred.height));
+		rows.add(row);
+		rows.add(javax.swing.Box.createVerticalStrut(4));
 	}
 
 	private void updateCategoryChips()

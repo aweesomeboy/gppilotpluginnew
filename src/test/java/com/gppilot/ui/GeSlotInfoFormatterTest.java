@@ -68,6 +68,42 @@ public class GeSlotInfoFormatterTest
 	}
 
 	@Test
+	public void estimatesBuySetupProfitFromEnteredPriceAndMarketSellPrice()
+	{
+		GpPilotTheme theme = new GpPilotTheme();
+		PriceItem price = new PriceItem();
+		price.netProfit = 15L;
+		price.instantSellPrice = 100L;
+		price.instantBuyPrice = 125L;
+
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.setupRows("BUY", price, 110L,
+			null, 980_000L, 60, 1_000_000L, false, theme);
+
+		assertEquals("Buy setup", value(rows, "Status"));
+		assertEquals("110 gp", value(rows, "Your bid"));
+		assertEquals("13 gp", value(rows, "Net"));
+	}
+
+	@Test
+	public void showsTrackedCostBasisProfitForAnActiveSellOffer()
+	{
+		GpPilotTheme theme = new GpPilotTheme();
+		SlotSnapshot offer = new SlotSnapshot(0, 100, "Orange", 125, 10, 2, 230,
+			SlotSnapshot.OfferState.SELLING, 0);
+		PriceItem price = new PriceItem();
+		price.instantSellPrice = 100L;
+		SlotStatus status = new SlotStatus(SlotStatus.Kind.COMPETITIVE, 0, 125L, 100L,
+			null, null, "Competitive");
+		SlotCostBasisLedger.CostBasis basis = costBasis(10, 1_000);
+
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, price, status, basis,
+			980_000L, 60, 1_000_000L, false, theme);
+
+		assertEquals("100 gp · 10 owned", value(rows, "Cost basis"));
+		assertEquals("23 gp", value(rows, "Net"));
+	}
+
+	@Test
 	public void formatsBuySetupMarketDetailsBeforeAnOfferExists()
 	{
 		GpPilotTheme theme = new GpPilotTheme();

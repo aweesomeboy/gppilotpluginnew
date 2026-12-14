@@ -109,20 +109,28 @@ final class GeSlotInfoFormatter
 		return sellPrice - Format.geTax(sellPrice) - costBasis.averagePrice;
 	}
 
-	static Row recommendationRow(GeRecommendationService.Snapshot snapshot, GpPilotTheme theme)
+	static List<Row> recommendationRows(GeRecommendationService.Snapshot snapshot, GpPilotTheme theme)
 	{
 		if (snapshot == null || snapshot.status == GeRecommendationService.Status.IDLE)
 		{
-			return null;
+			return Collections.emptyList();
 		}
 		String label = "AI " + snapshot.side + " · info";
 		if (snapshot.status == GeRecommendationService.Status.LOADING)
 		{
-			return new Row(label, "Loading", theme.SECONDARY);
+			return Collections.singletonList(new Row(label, "Loading", theme.SECONDARY));
+		}
+		if (snapshot.status == GeRecommendationService.Status.NOT_FOUND)
+		{
+			return Collections.singletonList(new Row(label, "No market data", theme.SECONDARY));
+		}
+		if (snapshot.status == GeRecommendationService.Status.RATE_LIMITED)
+		{
+			return Collections.singletonList(new Row(label, "Rate limited", theme.WARNING));
 		}
 		if (snapshot.status != GeRecommendationService.Status.READY || snapshot.response == null)
 		{
-			return new Row(label, "Unavailable", theme.SECONDARY);
+			return Collections.singletonList(new Row(label, "Unavailable", theme.SECONDARY));
 		}
 
 		String signal;
@@ -146,15 +154,17 @@ final class GeSlotInfoFormatter
 				color = theme.SECONDARY;
 				break;
 			default:
-				return new Row(label, "Unavailable", theme.SECONDARY);
+				return Collections.singletonList(new Row(label, "Unavailable", theme.SECONDARY));
 		}
 		String detail = snapshot.response.recommendation.replaceAll("[\\p{Cntrl}]+", " ")
 			.replaceAll("\\s+", " ").trim();
-		if (detail.length() > 84)
+		List<Row> rows = new ArrayList<>(2);
+		rows.add(new Row(label, signal, color));
+		if (!detail.isEmpty())
 		{
-			detail = detail.substring(0, 81) + "...";
+			rows.add(new Row(detail, "", theme.BODY, true));
 		}
-		return new Row(label, detail.isEmpty() ? signal : signal + " · " + detail, color);
+		return Collections.unmodifiableList(rows);
 	}
 
 	private static String costBasisText(SlotCostBasisLedger.CostBasis costBasis)
@@ -219,12 +229,19 @@ final class GeSlotInfoFormatter
 		final String label;
 		final String value;
 		final Color color;
+		final boolean fullWidth;
 
 		Row(String label, String value, Color color)
+		{
+			this(label, value, color, false);
+		}
+
+		Row(String label, String value, Color color, boolean fullWidth)
 		{
 			this.label = label;
 			this.value = value;
 			this.color = color;
+			this.fullWidth = fullWidth;
 		}
 	}
 }

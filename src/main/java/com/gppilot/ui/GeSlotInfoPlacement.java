@@ -7,7 +7,7 @@ import java.awt.Rectangle;
 final class GeSlotInfoPlacement
 {
 	private static final int GAP = 12;
-	private static final int MIN_PANEL_WIDTH = 220;
+	static final int MIN_PANEL_WIDTH = 220;
 
 	private GeSlotInfoPlacement()
 	{

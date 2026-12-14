@@ -7,7 +7,7 @@ public final class ApiResult<T>
 {
 	public enum Kind
 	{
-		SUCCESS, BAD_REQUEST, RATE_LIMITED, UNAVAILABLE, NETWORK_ERROR
+		SUCCESS, BAD_REQUEST, NOT_FOUND, RATE_LIMITED, UNAVAILABLE, NETWORK_ERROR
 	}
 
 	private final Kind kind;
@@ -36,6 +36,7 @@ public final class ApiResult<T>
 		return new ApiResult<>(Kind.SUCCESS, value, null, null, 0, true, stale);
 	}
 	public static <T> ApiResult<T> badRequest(List<String> details) { return new ApiResult<>(Kind.BAD_REQUEST, null, details, null, 0, false, false); }
+	public static <T> ApiResult<T> notFound() { return new ApiResult<>(Kind.NOT_FOUND, null, null, null, 0, false, false); }
 	public static <T> ApiResult<T> rateLimited(long retryAfterMillis) { return new ApiResult<>(Kind.RATE_LIMITED, null, null, null, retryAfterMillis, false, false); }
 	public static <T> ApiResult<T> unavailable() { return new ApiResult<>(Kind.UNAVAILABLE, null, null, null, 0, false, false); }
 	public static <T> ApiResult<T> networkError(Throwable error) { return new ApiResult<>(Kind.NETWORK_ERROR, null, null, error, 0, false, false); }

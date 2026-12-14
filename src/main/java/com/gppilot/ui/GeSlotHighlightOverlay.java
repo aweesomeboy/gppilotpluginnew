@@ -47,6 +47,7 @@ public final class GeSlotHighlightOverlay extends Overlay
 	private String setupItemName;
 	private View currentView;
 	private List<SlotBounds> slotBounds = Collections.emptyList();
+	private Rectangle geFrameBounds = new Rectangle();
 
 	public GeSlotHighlightOverlay(GpPilotPlugin plugin, Client client,
 		SlotTrackerService slotTrackerService, GpPilotTheme theme)
@@ -108,6 +109,7 @@ public final class GeSlotHighlightOverlay extends Overlay
 		geOpen = false;
 		hoveredSlot = null;
 		slotBounds = Collections.emptyList();
+		geFrameBounds = new Rectangle();
 		currentView = slotTrackerService.getView();
 		if (client.getGameState() != GameState.LOGGED_IN || !currentView.enabled)
 		{
@@ -129,6 +131,7 @@ public final class GeSlotHighlightOverlay extends Overlay
 			return;
 		}
 
+		geFrameBounds = new Rectangle(frameBounds);
 		geOpen = true;
 		Point mouse = client.getMouseCanvasPosition();
 		List<SlotBounds> visible = new ArrayList<>(currentView.slots.size());
@@ -171,6 +174,12 @@ public final class GeSlotHighlightOverlay extends Overlay
 	{
 		refreshState();
 		return geOpen;
+	}
+
+	Rectangle getGeFrameBounds()
+	{
+		refreshState();
+		return geOpen ? new Rectangle(geFrameBounds) : null;
 	}
 
 	SlotDisplay getHoveredSlot()

@@ -117,7 +117,7 @@ public class GpPilotPlugin extends Plugin
 		slotTrackerService.start();
 		GpPilotTheme overlayTheme = new GpPilotTheme();
 		geSlotHighlightOverlay = new GeSlotHighlightOverlay(this, client, slotTrackerService, overlayTheme);
-		geSlotInfoOverlay = new GeSlotInfoOverlay(this, geSlotHighlightOverlay, config, overlayTheme);
+		geSlotInfoOverlay = new GeSlotInfoOverlay(this, client, geSlotHighlightOverlay, config, overlayTheme);
 		overlayManager.add(geSlotHighlightOverlay);
 		overlayManager.add(geSlotInfoOverlay);
 		if (loggedIn) clientThread.invoke(slotTrackerService::onLogin);

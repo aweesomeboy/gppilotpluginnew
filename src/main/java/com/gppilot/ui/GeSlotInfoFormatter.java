@@ -33,7 +33,7 @@ final class GeSlotInfoFormatter
 		rows.add(new Row("Sell", Format.exactGp(price == null ? null : price.instantBuyPrice), theme.BODY));
 		rows.add(new Row("BE sell", offer.isBuy
 			? Format.exactGp(breakEvenSellPrice(offer.price)) : "—", theme.BODY));
-		rows.add(new Row("Qty (5m / 24h)", price == null ? "— / —"
+		rows.add(new Row("Liquidity (5m / 24h)", price == null ? "— / —"
 			: Format.exactNumber(price.volume5m) + " / " + Format.exactNumber(price.volume24h), theme.BODY));
 		Long afterTaxNet = netAfterTax(offer, price);
 		rows.add(new Row("After tax", Format.exactGp(afterTaxNet), profitColor(afterTaxNet, theme)));
@@ -62,7 +62,7 @@ final class GeSlotInfoFormatter
 
 		rows.add(new Row("Buy", Format.exactGp(price == null ? null : price.instantSellPrice), theme.BODY));
 		rows.add(new Row("Sell", Format.exactGp(price == null ? null : price.instantBuyPrice), theme.BODY));
-		rows.add(new Row("Qty (5m / 24h)", price == null ? "— / —"
+		rows.add(new Row("Liquidity (5m / 24h)", price == null ? "— / —"
 			: Format.exactNumber(price.volume5m) + " / " + Format.exactNumber(price.volume24h), theme.BODY));
 		Long afterTax = price == null || price.instantBuyPrice == null || price.geTax == null
 			? null : price.instantBuyPrice - price.geTax;

@@ -34,7 +34,7 @@ public class GeSlotInfoFormatterTest
 		assertEquals("100 gp", value(rows, "Buy"));
 		assertEquals("125 gp", value(rows, "Sell"));
 		assertEquals("102 gp", value(rows, "BE sell"));
-		assertEquals("11 / 55", value(rows, "Qty (5m / 24h)"));
+		assertEquals("11 / 55", value(rows, "Liquidity (5m / 24h)"));
 		assertEquals("23 gp", value(rows, "After tax"));
 		assertEquals("≈ 40s", value(rows, "Next refresh"));
 	}
@@ -59,7 +59,7 @@ public class GeSlotInfoFormatterTest
 		assertEquals("15.0%", value(rows, "ROI"));
 		assertEquals("100 gp", value(rows, "Buy"));
 		assertEquals("125 gp", value(rows, "Sell"));
-		assertEquals("11 / 55", value(rows, "Qty (5m / 24h)"));
+		assertEquals("11 / 55", value(rows, "Liquidity (5m / 24h)"));
 		assertEquals("123 gp", value(rows, "After tax"));
 		assertEquals("≈ 40s", value(rows, "Next refresh"));
 	}
@@ -85,7 +85,7 @@ public class GeSlotInfoFormatterTest
 		assertEquals("15.0%", value(rows, "ROI"));
 		assertEquals("100 gp", value(rows, "Buy"));
 		assertEquals("125 gp", value(rows, "Sell"));
-		assertEquals("11 / 55", value(rows, "Qty (5m / 24h)"));
+		assertEquals("11 / 55", value(rows, "Liquidity (5m / 24h)"));
 		assertEquals("123 gp", value(rows, "After tax"));
 		assertEquals("≈ 40s", value(rows, "Next refresh"));
 	}
@@ -113,7 +113,7 @@ public class GeSlotInfoFormatterTest
 		assertEquals("No price data", value(rows, "Status"));
 		assertEquals("—", value(rows, "Net"));
 		assertEquals("—", value(rows, "ROI"));
-		assertEquals("— / —", value(rows, "Qty (5m / 24h)"));
+		assertEquals("— / —", value(rows, "Liquidity (5m / 24h)"));
 		assertEquals("Waiting for prices", value(rows, "Next refresh"));
 	}
 

@@ -45,16 +45,20 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 	{
 		slotOverlay.refreshState();
 		panelComponent.getChildren().clear();
-		GeSlotHighlightOverlay.SellSetupDisplay setup = slotOverlay.getSellSetupDisplay();
+		GeSlotHighlightOverlay.SetupDisplay setup = slotOverlay.getSetupDisplay();
 		if (setup != null)
 		{
 			SlotTrackerService.View view = slotOverlay.getCurrentView();
 			panelComponent.getChildren().add(TitleComponent.builder()
-				.text(setup.itemName + " · SELL")
+				.text(setup.itemName + (setup.isBuy ? " · BUY" : " · SELL"))
 				.color(theme.HIGHLIGHT)
 				.build());
-			addRows(GeSlotInfoFormatter.sellSetupRows(setup.price, view.priceUpdatedAt,
-				config.slotCheckSeconds(), System.currentTimeMillis(), view.failed, theme));
+			List<GeSlotInfoFormatter.Row> rows = setup.isBuy
+				? GeSlotInfoFormatter.buySetupRows(setup.price, setup.offerPrice, view.priceUpdatedAt,
+					config.slotCheckSeconds(), System.currentTimeMillis(), view.failed, theme)
+				: GeSlotInfoFormatter.sellSetupRows(setup.price, setup.offerPrice, setup.averageBuyPrice,
+					view.priceUpdatedAt, config.slotCheckSeconds(), System.currentTimeMillis(), view.failed, theme);
+			addRows(rows);
 			return super.render(graphics);
 		}
 		if (!slotOverlay.isGeOpen())
@@ -75,9 +79,11 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 			.build());
 
 		SlotTrackerService.View view = slotOverlay.getCurrentView();
+		Long averageBuyPrice = display.offer.isBuy ? null
+			: slotOverlay.getAverageBuyPrice(display.offer.itemId);
 		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(display.offer, display.price,
-			display.status, view.priceUpdatedAt, config.slotCheckSeconds(), System.currentTimeMillis(),
-			view.failed, theme);
+			display.status, averageBuyPrice, view.priceUpdatedAt, config.slotCheckSeconds(),
+			System.currentTimeMillis(), view.failed, theme);
 		addRows(rows);
 		return super.render(graphics);
 	}

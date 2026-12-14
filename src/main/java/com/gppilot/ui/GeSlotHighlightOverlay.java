@@ -199,14 +199,13 @@ public final class GeSlotHighlightOverlay extends Overlay
 		return null;
 	}
 
-	SellSetupDisplay getSellSetupDisplay()
+	SetupDisplay getSetupDisplay()
 	{
 		View view = slotTrackerService.getView();
 		Widget root = client.getWidget(InterfaceID.GeOffers.UNIVERSE);
 		Widget setup = client.getWidget(InterfaceID.GeOffers.SETUP);
 		if (!view.enabled || client.getGameState() != GameState.LOGGED_IN
-			|| root == null || root.isHidden() || setup == null || setup.isHidden()
-			|| client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE) != 1)
+			|| root == null || root.isHidden() || setup == null || setup.isHidden())
 		{
 			clearSetupSelection();
 			return null;
@@ -227,7 +226,9 @@ public final class GeSlotHighlightOverlay extends Overlay
 			setupItemNameId = itemId;
 			setupItemName = slotTrackerService.getItemName(itemId, price);
 		}
-		return new SellSetupDisplay(setupItemName, price);
+		boolean isBuy = client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE) != 1;
+		long offerPrice = client.getVarpLongValue(VarPlayerID.GE_NEWOFFER_PRICE);
+		return new SetupDisplay(setupItemName, isBuy, offerPrice, slotTrackerService.getAverageBuyPrice(itemId), price);
 	}
 
 	private void clearSetupSelection()
@@ -241,6 +242,11 @@ public final class GeSlotHighlightOverlay extends Overlay
 	{
 		refreshState();
 		return currentView;
+	}
+
+	Long getAverageBuyPrice(int itemId)
+	{
+		return slotTrackerService.getAverageBuyPrice(itemId);
 	}
 
 	private static Color withAlpha(Color color, int alpha)
@@ -293,14 +299,20 @@ public final class GeSlotHighlightOverlay extends Overlay
 		}
 	}
 
-	static final class SellSetupDisplay
+	static final class SetupDisplay
 	{
 		final String itemName;
+		final boolean isBuy;
+		final long offerPrice;
+		final Long averageBuyPrice;
 		final PriceItem price;
 
-		SellSetupDisplay(String itemName, PriceItem price)
+		SetupDisplay(String itemName, boolean isBuy, long offerPrice, Long averageBuyPrice, PriceItem price)
 		{
 			this.itemName = itemName;
+			this.isBuy = isBuy;
+			this.offerPrice = offerPrice;
+			this.averageBuyPrice = averageBuyPrice;
 			this.price = price;
 		}
 	}

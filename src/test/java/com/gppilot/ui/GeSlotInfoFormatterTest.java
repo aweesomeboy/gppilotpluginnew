@@ -24,7 +24,7 @@ public class GeSlotInfoFormatterTest
 		SlotStatus status = new SlotStatus(SlotStatus.Kind.COMPETITIVE, 1, 100L, 100L,
 			null, null, "Competitive");
 
-		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, price, status,
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, price, status, null,
 			980_000L, 60, 1_000_000L, false, theme);
 
 		assertEquals("Competitive", value(rows, "Status"));
@@ -50,7 +50,7 @@ public class GeSlotInfoFormatterTest
 		price.volume5m = 11L;
 		price.volume24h = 55L;
 
-		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.sellSetupRows(price,
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.sellSetupRows(price, 125L, 100L,
 			980_000L, 60, 1_000_000L, false, theme);
 
 		assertEquals("Sell setup", value(rows, "Status"));
@@ -61,6 +61,43 @@ public class GeSlotInfoFormatterTest
 		assertEquals("11 / 55", value(rows, "Qty (5m / 24h)"));
 		assertEquals("123 gp", value(rows, "After tax"));
 		assertEquals("≈ 40s", value(rows, "Next refresh"));
+		assertEquals("100 gp", value(rows, "Tracked buy avg"));
+		assertEquals("23 gp", value(rows, "Est. profit/item"));
+	}
+
+	@Test
+	public void estimatesBuySetupProfitFromEnteredPriceAndMarketSellPrice()
+	{
+		GpPilotTheme theme = new GpPilotTheme();
+		PriceItem price = new PriceItem();
+		price.netProfit = 15L;
+		price.instantSellPrice = 100L;
+		price.instantBuyPrice = 125L;
+
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.buySetupRows(price, 110L,
+			980_000L, 60, 1_000_000L, false, theme);
+
+		assertEquals("Buy setup", value(rows, "Status"));
+		assertEquals("110 gp", value(rows, "Your buy price"));
+		assertEquals("13 gp", value(rows, "Est. profit/item"));
+	}
+
+	@Test
+	public void showsTrackedCostBasisProfitForAnActiveSellOffer()
+	{
+		GpPilotTheme theme = new GpPilotTheme();
+		SlotSnapshot offer = new SlotSnapshot(0, 100, "Orange", 125, 10, 2, 230,
+			SlotSnapshot.OfferState.SELLING, 0);
+		PriceItem price = new PriceItem();
+		price.instantSellPrice = 100L;
+		SlotStatus status = new SlotStatus(SlotStatus.Kind.COMPETITIVE, 0, 125L, 100L,
+			null, null, "Competitive");
+
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, price, status, 100L,
+			980_000L, 60, 1_000_000L, false, theme);
+
+		assertEquals("100 gp", value(rows, "Tracked buy avg"));
+		assertEquals("23 gp", value(rows, "Est. profit/item"));
 	}
 
 	@Test
@@ -72,7 +109,7 @@ public class GeSlotInfoFormatterTest
 		SlotStatus status = new SlotStatus(SlotStatus.Kind.UNKNOWN, 0, null, null,
 			null, null, "No price data");
 
-		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, null, status,
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, null, status, null,
 			0, 60, 1_000_000L, false, theme);
 
 		assertEquals("No price data", value(rows, "Status"));

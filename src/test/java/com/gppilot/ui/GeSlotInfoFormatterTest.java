@@ -3,6 +3,7 @@ package com.gppilot.ui;
 import com.gppilot.api.dto.PriceItem;
 import com.gppilot.slots.SlotSnapshot;
 import com.gppilot.slots.SlotStatus;
+import java.awt.Color;
 import java.util.List;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
@@ -50,7 +51,7 @@ public class GeSlotInfoFormatterTest
 		price.volume5m = 11L;
 		price.volume24h = 55L;
 
-		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.sellSetupRows(price,
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.setupRows("SELL", price,
 			980_000L, 60, 1_000_000L, false, theme);
 
 		assertEquals("Sell setup", value(rows, "Status"));
@@ -61,6 +62,40 @@ public class GeSlotInfoFormatterTest
 		assertEquals("11 / 55", value(rows, "Qty (5m / 24h)"));
 		assertEquals("123 gp", value(rows, "After tax"));
 		assertEquals("≈ 40s", value(rows, "Next refresh"));
+	}
+
+	@Test
+	public void formatsBuySetupMarketDetailsBeforeAnOfferExists()
+	{
+		GpPilotTheme theme = new GpPilotTheme();
+		PriceItem price = new PriceItem();
+		price.netProfit = 15L;
+		price.instantSellPrice = 100L;
+		price.instantBuyPrice = 125L;
+		price.geTax = 2L;
+		price.volume5m = 11L;
+		price.volume24h = 55L;
+
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.setupRows("BUY", price,
+			980_000L, 60, 1_000_000L, false, theme);
+
+		assertEquals("Buy setup", value(rows, "Status"));
+		assertEquals(theme.PROFIT, color(rows, "Status"));
+		assertEquals("15 gp", value(rows, "Net"));
+		assertEquals("15.0%", value(rows, "ROI"));
+		assertEquals("100 gp", value(rows, "Buy"));
+		assertEquals("125 gp", value(rows, "Sell"));
+		assertEquals("11 / 55", value(rows, "Qty (5m / 24h)"));
+		assertEquals("123 gp", value(rows, "After tax"));
+		assertEquals("≈ 40s", value(rows, "Next refresh"));
+	}
+
+	@Test
+	public void recognizesBuyAndSellOfferSetupTypes()
+	{
+		assertEquals("BUY", GeSlotHighlightOverlay.setupSide(0));
+		assertEquals("SELL", GeSlotHighlightOverlay.setupSide(1));
+		assertEquals(null, GeSlotHighlightOverlay.setupSide(2));
 	}
 
 	@Test
@@ -135,6 +170,18 @@ public class GeSlotInfoFormatterTest
 			if (label.equals(row.label))
 			{
 				return row.value;
+			}
+		}
+		throw new AssertionError("Missing row: " + label);
+	}
+
+	private static Color color(List<GeSlotInfoFormatter.Row> rows, String label)
+	{
+		for (GeSlotInfoFormatter.Row row : rows)
+		{
+			if (label.equals(row.label))
+			{
+				return row.color;
 			}
 		}
 		throw new AssertionError("Missing row: " + label);

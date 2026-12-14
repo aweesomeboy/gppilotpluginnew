@@ -199,14 +199,20 @@ public final class GeSlotHighlightOverlay extends Overlay
 		return null;
 	}
 
-	SellSetupDisplay getSellSetupDisplay()
+	SetupDisplay getSetupDisplay()
 	{
 		View view = slotTrackerService.getView();
 		Widget root = client.getWidget(InterfaceID.GeOffers.UNIVERSE);
 		Widget setup = client.getWidget(InterfaceID.GeOffers.SETUP);
 		if (!view.enabled || client.getGameState() != GameState.LOGGED_IN
-			|| root == null || root.isHidden() || setup == null || setup.isHidden()
-			|| client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE) != 1)
+			|| root == null || root.isHidden() || setup == null || setup.isHidden())
+		{
+			clearSetupSelection();
+			return null;
+		}
+
+		String side = setupSide(client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE));
+		if (side == null)
 		{
 			clearSetupSelection();
 			return null;
@@ -227,7 +233,14 @@ public final class GeSlotHighlightOverlay extends Overlay
 			setupItemNameId = itemId;
 			setupItemName = slotTrackerService.getItemName(itemId, price);
 		}
-		return new SellSetupDisplay(setupItemName, price);
+		return new SetupDisplay(setupItemName, price, side);
+	}
+
+	static String setupSide(int offerType)
+	{
+		if (offerType == 0) return "BUY";
+		if (offerType == 1) return "SELL";
+		return null;
 	}
 
 	private void clearSetupSelection()
@@ -293,15 +306,17 @@ public final class GeSlotHighlightOverlay extends Overlay
 		}
 	}
 
-	static final class SellSetupDisplay
+	static final class SetupDisplay
 	{
 		final String itemName;
 		final PriceItem price;
+		final String side;
 
-		SellSetupDisplay(String itemName, PriceItem price)
+		SetupDisplay(String itemName, PriceItem price, String side)
 		{
 			this.itemName = itemName;
 			this.price = price;
+			this.side = side;
 		}
 	}
 }

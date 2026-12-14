@@ -45,11 +45,13 @@ final class GeSlotInfoFormatter
 		return Collections.unmodifiableList(rows);
 	}
 
-	static List<Row> sellSetupRows(PriceItem price, long priceUpdatedAt, int refreshSeconds,
+	static List<Row> setupRows(String side, PriceItem price, long priceUpdatedAt, int refreshSeconds,
 		long nowMillis, boolean priceFailed, GpPilotTheme theme)
 	{
 		List<Row> rows = new ArrayList<>();
-		rows.add(new Row("Status", "Sell setup", theme.SELL_TEXT));
+		boolean isBuy = "BUY".equals(side);
+		rows.add(new Row("Status", (isBuy ? "Buy" : "Sell") + " setup",
+			isBuy ? theme.PROFIT : theme.SELL_TEXT));
 
 		Long netProfit = price == null ? null : price.netProfit;
 		Long cost = price == null ? null : price.instantSellPrice;

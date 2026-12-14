@@ -45,15 +45,15 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 	{
 		slotOverlay.refreshState();
 		panelComponent.getChildren().clear();
-		GeSlotHighlightOverlay.SellSetupDisplay setup = slotOverlay.getSellSetupDisplay();
+		GeSlotHighlightOverlay.SetupDisplay setup = slotOverlay.getSetupDisplay();
 		if (setup != null)
 		{
 			SlotTrackerService.View view = slotOverlay.getCurrentView();
 			panelComponent.getChildren().add(TitleComponent.builder()
-				.text(setup.itemName + " · SELL")
+				.text(setup.itemName + " · " + setup.side)
 				.color(theme.HIGHLIGHT)
 				.build());
-			addRows(GeSlotInfoFormatter.sellSetupRows(setup.price, view.priceUpdatedAt,
+			addRows(GeSlotInfoFormatter.setupRows(setup.side, setup.price, view.priceUpdatedAt,
 				config.slotCheckSeconds(), System.currentTimeMillis(), view.failed, theme));
 			return super.render(graphics);
 		}

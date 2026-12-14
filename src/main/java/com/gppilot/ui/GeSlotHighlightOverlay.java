@@ -245,7 +245,7 @@ public final class GeSlotHighlightOverlay extends Overlay
 			setupItemNameId = itemId;
 			setupItemName = slotTrackerService.getItemName(itemId, price);
 		}
-		return new SetupDisplay(setupItemName, price, side, setupPrice, costBasis);
+		return new SetupDisplay(itemId, setupItemName, price, side, setupPrice, costBasis);
 	}
 
 	static String setupSide(int offerType)
@@ -320,15 +320,17 @@ public final class GeSlotHighlightOverlay extends Overlay
 
 	static final class SetupDisplay
 	{
+		final int itemId;
 		final String itemName;
 		final PriceItem price;
 		final String side;
 		final long setupPrice;
 		final SlotCostBasisLedger.CostBasis costBasis;
 
-		SetupDisplay(String itemName, PriceItem price, String side, long setupPrice,
+		SetupDisplay(int itemId, String itemName, PriceItem price, String side, long setupPrice,
 			SlotCostBasisLedger.CostBasis costBasis)
 		{
+			this.itemId = itemId;
 			this.itemName = itemName;
 			this.price = price;
 			this.side = side;

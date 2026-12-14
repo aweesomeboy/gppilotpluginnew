@@ -22,16 +22,18 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 {
 	private static final int INFO_PANEL_WIDTH = 360;
 	private final GeSlotHighlightOverlay slotOverlay;
+	private final GeRecommendationService recommendationService;
 	private final Client client;
 	private final GpPilotConfig config;
 	private final GpPilotTheme theme;
 
 	public GeSlotInfoOverlay(GpPilotPlugin plugin, Client client, GeSlotHighlightOverlay slotOverlay,
-		GpPilotConfig config, GpPilotTheme theme)
+		GeRecommendationService recommendationService, GpPilotConfig config, GpPilotTheme theme)
 	{
 		super(plugin);
 		this.client = client;
 		this.slotOverlay = slotOverlay;
+		this.recommendationService = recommendationService;
 		this.config = config;
 		this.theme = theme;
 		setPosition(OverlayPosition.DYNAMIC);
@@ -54,6 +56,8 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 		if (setup != null)
 		{
 			SlotTrackerService.View view = slotOverlay.getCurrentView();
+			GeRecommendationService.Snapshot recommendation = recommendationService.select(
+				config.slotTrackerEnabled() && config.slotAiRecommendationsEnabled(), setup.itemId, setup.side);
 			panelComponent.getChildren().add(TitleComponent.builder()
 				.text(setup.itemName + " · " + setup.side)
 				.color(theme.HIGHLIGHT)
@@ -61,20 +65,25 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 			addRows(GeSlotInfoFormatter.setupRows(setup.side, setup.price, setup.setupPrice,
 				setup.costBasis, view.priceUpdatedAt, config.slotCheckSeconds(),
 				System.currentTimeMillis(), view.failed, theme));
+			addRecommendationRow(recommendation);
 			return renderOutsideGe(graphics);
 		}
 		if (!slotOverlay.isGeOpen())
 		{
+			recommendationService.clear();
 			return null;
 		}
 		SlotDisplay display = slotOverlay.getHoveredSlot();
 		if (display == null || display.offer == null)
 		{
+			recommendationService.clear();
 			return null;
 		}
 
 		String name = SlotCard.resolveItemName(display.price, display.offer);
 		String side = display.offer.isBuy ? "BUY" : "SELL";
+		GeRecommendationService.Snapshot recommendation = recommendationService.select(
+			config.slotTrackerEnabled() && config.slotAiRecommendationsEnabled(), display.offer.itemId, side);
 		panelComponent.getChildren().add(TitleComponent.builder()
 			.text(name + " · " + side)
 			.color(theme.HIGHLIGHT)
@@ -85,7 +94,24 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 			display.status, display.costBasis, view.priceUpdatedAt, config.slotCheckSeconds(),
 			System.currentTimeMillis(), view.failed, theme);
 		addRows(rows);
+		addRecommendationRow(recommendation);
 		return renderOutsideGe(graphics);
+	}
+
+	private void addRecommendationRow(GeRecommendationService.Snapshot snapshot)
+	{
+		GeSlotInfoFormatter.Row row = GeSlotInfoFormatter.recommendationRow(snapshot, theme);
+		if (row != null)
+		{
+			panelComponent.getChildren().add(LineComponent.builder()
+				.left(row.label)
+				.right(row.value)
+				.leftColor(theme.SECONDARY)
+				.rightColor(row.color)
+				.leftFont(theme.smallFont)
+				.rightFont(theme.smallFont)
+				.build());
+		}
 	}
 
 	private Dimension renderOutsideGe(Graphics2D graphics)

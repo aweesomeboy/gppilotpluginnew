@@ -18,11 +18,11 @@ Market data comes from the RuneScape Wiki through the GpPilot public API at `htt
 
 The Slots tab reads your own offers from RuneLite locally and compares them with public market prices. When the tracker is enabled, occupied GE slots also receive a subtle status-colored outline clipped to the GE window: green for competitive, red for outbid/undercut, amber for overpaying/underpriced, and blue for completed. Unknown or low-activity offers use the existing BUY/SELL colors when market status is unavailable. Hovering an offer shows its status and market details in a larger panel positioned outside the GE window; when there is no clear space, the panel stays hidden rather than covering the GE. It stays on the last selected offer when you click into its details, updates when you hover another offer, and clears when the GE closes or tracking is disabled. It also previews market data in the BUY and SELL setup screens after an item is selected, before the offer is submitted. Liquidity is shown as 5-minute and 24-hour observed volume only, not as order-book depth or a guaranteed fill. Sell offers show the estimated GE tax after tax rules are applied.
 
-The tracker and its notifications can be configured independently. The tracker is **off by default** because each request to the third-party API reveals your IP address. When enabled, requests contain only the item IDs needed for price lookups; offer prices, quantities, account details, and player information are never sent. The tracker never interacts with GE offers.
+The tracker and its notifications can be configured independently. The tracker and AI recommendations are **off by default** because each request to the third-party API reveals your IP address. When enabled, price lookups send only item IDs, while AI recommendations send only the selected item ID and BUY/SELL action; offer prices, quantities, account details, and player information are never sent. Enable both GE slot tracking and AI recommendations to show the action-specific signal after the existing market details. Requests are canceled or discarded when the selected item/action changes. Recommendations are informational only; fills and earnings are not guaranteed. The tracker never interacts with GE offers.
 
 GpPilot also keeps a local weighted-average cost basis from buy fills it observes, saves it to the active RuneLite profile, and reduces it as sell fills complete. The GE preview estimates profit after tax using your entered buy/sell price and this tracked basis. Items bought before GpPilot observed their offer, or outside the GE, have an unknown cost basis and are not assigned a guessed profit. These estimates are informational and do not guarantee a sale or fill.
 
-The tracker requires the public `/api/public/prices` endpoint described in the build guide's website-repository E1 step. Alert and panel polling remain independently opt-in.
+The tracker requires the public `/api/public/prices` endpoint described in the build guide's website-repository E1 step. Enabling AI recommendations additionally requires `/api/public/recommendation`. Alert and panel polling remain independently opt-in.
 
 ## Settings
 
@@ -32,7 +32,7 @@ The tracker requires the public `/api/public/prices` endpoint described in the b
 
 **Delivery** independently controls RuneLite desktop notifications, chat messages, logged-in-only polling, and the unseen tab badge. Chat messages are off by default to avoid filling the game chatbox; desktop notifications remain enabled by default. Alert history is held in memory and clears when the plugin stops.
 
-The RuneLite third-party-server warning is shown beside panel refresh, alert polling, and the slot tracker settings.
+The RuneLite third-party-server warning is shown beside panel refresh, alert polling, the slot tracker, and AI recommendations settings.
 
 ## Development
 

@@ -109,6 +109,54 @@ final class GeSlotInfoFormatter
 		return sellPrice - Format.geTax(sellPrice) - costBasis.averagePrice;
 	}
 
+	static Row recommendationRow(GeRecommendationService.Snapshot snapshot, GpPilotTheme theme)
+	{
+		if (snapshot == null || snapshot.status == GeRecommendationService.Status.IDLE)
+		{
+			return null;
+		}
+		String label = "AI " + snapshot.side + " · info";
+		if (snapshot.status == GeRecommendationService.Status.LOADING)
+		{
+			return new Row(label, "Loading", theme.SECONDARY);
+		}
+		if (snapshot.status != GeRecommendationService.Status.READY || snapshot.response == null)
+		{
+			return new Row(label, "Unavailable", theme.SECONDARY);
+		}
+
+		String signal;
+		Color color;
+		switch (snapshot.response.signal)
+		{
+			case "favorable":
+				signal = "Favorable";
+				color = theme.PROFIT;
+				break;
+			case "caution":
+				signal = "Caution";
+				color = theme.WARNING;
+				break;
+			case "avoid":
+				signal = "Avoid";
+				color = theme.LOSS;
+				break;
+			case "hold":
+				signal = "Hold";
+				color = theme.SECONDARY;
+				break;
+			default:
+				return new Row(label, "Unavailable", theme.SECONDARY);
+		}
+		String detail = snapshot.response.recommendation.replaceAll("[\\p{Cntrl}]+", " ")
+			.replaceAll("\\s+", " ").trim();
+		if (detail.length() > 84)
+		{
+			detail = detail.substring(0, 81) + "...";
+		}
+		return new Row(label, detail.isEmpty() ? signal : signal + " · " + detail, color);
+	}
+
 	private static String costBasisText(SlotCostBasisLedger.CostBasis costBasis)
 	{
 		return costBasis == null ? "Not tracked"

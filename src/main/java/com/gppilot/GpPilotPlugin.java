@@ -4,6 +4,7 @@ import com.gppilot.alerts.AlertService;
 import com.gppilot.api.GpPilotClient;
 import com.gppilot.slots.SlotTrackerService;
 import com.gppilot.ui.GeSlotHighlightOverlay;
+import com.gppilot.ui.GeRecommendationService;
 import com.gppilot.ui.GeSlotInfoOverlay;
 import com.gppilot.ui.GpPilotPanel;
 import com.gppilot.ui.GpPilotTheme;
@@ -80,6 +81,7 @@ public class GpPilotPlugin extends Plugin
 	private SlotTrackerService slotTrackerService;
 	private GeSlotHighlightOverlay geSlotHighlightOverlay;
 	private GeSlotInfoOverlay geSlotInfoOverlay;
+	private GeRecommendationService geRecommendationService;
 	private volatile NavigationButton navigationButton;
 	private ScheduledFuture<?> panelRefresh;
 	private volatile boolean loggedIn;
@@ -117,7 +119,9 @@ public class GpPilotPlugin extends Plugin
 		slotTrackerService.start();
 		GpPilotTheme overlayTheme = new GpPilotTheme();
 		geSlotHighlightOverlay = new GeSlotHighlightOverlay(this, client, slotTrackerService, overlayTheme);
-		geSlotInfoOverlay = new GeSlotInfoOverlay(this, geSlotHighlightOverlay, config, overlayTheme);
+		geRecommendationService = new GeRecommendationService(api);
+		geSlotInfoOverlay = new GeSlotInfoOverlay(this, client, geSlotHighlightOverlay,
+			geRecommendationService, config, overlayTheme);
 		overlayManager.add(geSlotHighlightOverlay);
 		overlayManager.add(geSlotInfoOverlay);
 		if (loggedIn) clientThread.invoke(slotTrackerService::onLogin);
@@ -181,6 +185,11 @@ public class GpPilotPlugin extends Plugin
 		{
 			slotTrackerService.stop();
 			slotTrackerService = null;
+		}
+		if (geRecommendationService != null)
+		{
+			geRecommendationService.close();
+			geRecommendationService = null;
 		}
 		if (api != null)
 		{

@@ -1,6 +1,7 @@
 package com.gppilot.ui;
 
 import com.gppilot.api.dto.PriceItem;
+import com.gppilot.slots.SlotCostBasisLedger;
 import com.gppilot.slots.SlotSnapshot;
 import com.gppilot.slots.SlotStatus;
 import com.gppilot.util.Format;
@@ -15,107 +16,151 @@ final class GeSlotInfoFormatter
 	{
 	}
 
-	static List<Row> rows(SlotSnapshot offer, PriceItem price, SlotStatus status, Long averageBuyPrice,
-		long priceUpdatedAt, int refreshSeconds, long nowMillis, boolean priceFailed, GpPilotTheme theme)
+	static List<Row> rows(SlotSnapshot offer, PriceItem price, SlotStatus status,
+		SlotCostBasisLedger.CostBasis costBasis, long priceUpdatedAt, int refreshSeconds,
+		long nowMillis, boolean priceFailed, GpPilotTheme theme)
 	{
 		List<Row> rows = new ArrayList<>();
 		rows.add(new Row("Status", status == null ? "Waiting for prices" : status.label,
 			theme.slotStatusColor(status)));
 
-		Long netProfit = price == null ? null : price.netProfit;
+		long buyPrice = offer.price;
+		if (offer.isBuy && !offer.isActive() && costBasis != null)
+		{
+			buyPrice = costBasis.averagePrice;
+		}
+		Long netProfit = offer.isBuy
+			? projectedBuyNet(price, buyPrice) : projectedSellNet(offer.price, costBasis);
+		Long investment = offer.isBuy ? Long.valueOf(buyPrice)
+			: costBasis == null ? null : costBasis.averagePrice;
+		Double roi = netProfit == null || investment == null || investment <= 0
+			? null : netProfit * 100.0 / investment;
 		rows.add(new Row("Net", Format.exactGp(netProfit), profitColor(netProfit, theme)));
-		Long cost = price == null ? null : price.instantSellPrice;
-		Double roi = netProfit == null || cost == null || cost <= 0
-			? null : netProfit * 100.0 / cost;
 		rows.add(new Row("ROI", Format.percent(roi), profitColor(netProfit, theme)));
 
 		rows.add(new Row("Buy", Format.exactGp(price == null ? null : price.instantSellPrice), theme.BODY));
 		rows.add(new Row("Sell", Format.exactGp(price == null ? null : price.instantBuyPrice), theme.BODY));
 		rows.add(new Row("BE sell", offer.isBuy
-			? Format.exactGp(breakEvenSellPrice(offer.price)) : "—", theme.BODY));
-		rows.add(new Row("Qty (5m / 24h)", price == null ? "— / —"
+			? Format.exactGp(breakEvenSellPrice(buyPrice)) : "—", theme.BODY));
+		rows.add(new Row("Cost basis", costBasisText(costBasis), theme.BODY));
+		rows.add(new Row("Liquidity (5m / 24h)", price == null ? "— / —"
 			: Format.exactNumber(price.volume5m) + " / " + Format.exactNumber(price.volume24h), theme.BODY));
-		Long afterTaxNet = netAfterTax(offer, price);
-		rows.add(new Row("After tax", Format.exactGp(afterTaxNet), profitColor(afterTaxNet, theme)));
 		rows.add(new Row("Offer", Format.exactGp(offer.price), theme.BODY));
 		rows.add(new Row("Progress", Format.exactNumber(offer.quantitySold) + " / "
 			+ Format.exactNumber(offer.totalQuantity), theme.BODY));
 		rows.add(new Row("Next refresh", nextRefresh(priceUpdatedAt, refreshSeconds, nowMillis, priceFailed),
 			theme.SECONDARY));
-		if (!offer.isBuy)
-		{
-			rows.add(new Row("Tracked buy avg", Format.exactGp(averageBuyPrice), theme.BODY));
-			Long profit = sellProfitPerItem(averageBuyPrice, offer.price);
-			rows.add(new Row("Est. profit/item", Format.exactGp(profit), profitColor(profit, theme)));
-		}
 		return Collections.unmodifiableList(rows);
 	}
 
-	static List<Row> buySetupRows(PriceItem price, long offerPrice, long priceUpdatedAt, int refreshSeconds,
+	static List<Row> setupRows(String side, PriceItem price, long setupPrice,
+		SlotCostBasisLedger.CostBasis costBasis, long priceUpdatedAt, int refreshSeconds,
 		long nowMillis, boolean priceFailed, GpPilotTheme theme)
 	{
-		List<Row> rows = setupMarketRows("Buy setup", price, priceUpdatedAt, refreshSeconds,
-			nowMillis, priceFailed, theme);
-		Long enteredPrice = offerPrice > 0 ? offerPrice : null;
-		Long profit = buyProfitPerItem(price, offerPrice);
-		rows.add(new Row("Your buy price", Format.exactGp(enteredPrice), theme.BODY));
-		rows.add(new Row("Est. profit/item", Format.exactGp(profit), profitColor(profit, theme)));
-		return Collections.unmodifiableList(rows);
-	}
-
-	static List<Row> sellSetupRows(PriceItem price, long offerPrice, Long averageBuyPrice,
-		long priceUpdatedAt, int refreshSeconds, long nowMillis, boolean priceFailed, GpPilotTheme theme)
-	{
-		List<Row> rows = setupMarketRows("Sell setup", price, priceUpdatedAt, refreshSeconds,
-			nowMillis, priceFailed, theme);
-		rows.add(new Row("Tracked buy avg", Format.exactGp(averageBuyPrice), theme.BODY));
-		Long profit = sellProfitPerItem(averageBuyPrice, offerPrice);
-		rows.add(new Row("Est. profit/item", Format.exactGp(profit), profitColor(profit, theme)));
-		return Collections.unmodifiableList(rows);
-	}
-
-	private static List<Row> setupMarketRows(String status, PriceItem price, long priceUpdatedAt,
-		int refreshSeconds, long nowMillis, boolean priceFailed, GpPilotTheme theme)
-	{
 		List<Row> rows = new ArrayList<>();
-		rows.add(new Row("Status", status, status.startsWith("Buy") ? theme.PROFIT : theme.SELL_TEXT));
+		boolean isBuy = "BUY".equals(side);
+		long effectivePrice = setupPrice;
+		if (!isBuy && effectivePrice <= 0 && price != null && price.instantBuyPrice != null)
+		{
+			effectivePrice = price.instantBuyPrice;
+		}
+		Long netProfit = isBuy
+			? projectedBuyNet(price, setupPrice) : projectedSellNet(effectivePrice, costBasis);
+		Long investment = isBuy
+			? setupPrice > 0 ? Long.valueOf(setupPrice) : null
+			: costBasis == null ? null : costBasis.averagePrice;
+		Double roi = netProfit == null || investment == null || investment <= 0
+			? null : netProfit * 100.0 / investment;
+		rows.add(new Row("Status", (isBuy ? "Buy" : "Sell") + " setup",
+			isBuy ? theme.PROFIT : theme.SELL_TEXT));
 
-		Long netProfit = price == null ? null : price.netProfit;
-		Long cost = price == null ? null : price.instantSellPrice;
-		Double roi = netProfit == null || cost == null || cost <= 0
-			? null : netProfit * 100.0 / cost;
 		rows.add(new Row("Net", Format.exactGp(netProfit), profitColor(netProfit, theme)));
 		rows.add(new Row("ROI", Format.percent(roi), profitColor(netProfit, theme)));
-
 		rows.add(new Row("Buy", Format.exactGp(price == null ? null : price.instantSellPrice), theme.BODY));
 		rows.add(new Row("Sell", Format.exactGp(price == null ? null : price.instantBuyPrice), theme.BODY));
-		rows.add(new Row("Qty (5m / 24h)", price == null ? "— / —"
+		rows.add(new Row(isBuy ? "Your bid" : "Your ask",
+			Format.exactGp(setupPrice > 0 ? setupPrice : null), theme.BODY));
+		if (!isBuy)
+		{
+			rows.add(new Row("Cost basis", costBasisText(costBasis), theme.BODY));
+		}
+		rows.add(new Row("Liquidity (5m / 24h)", price == null ? "— / —"
 			: Format.exactNumber(price.volume5m) + " / " + Format.exactNumber(price.volume24h), theme.BODY));
-		Long afterTax = price == null || price.instantBuyPrice == null || price.geTax == null
-			? null : price.instantBuyPrice - price.geTax;
-		rows.add(new Row("After tax", Format.exactGp(afterTax), profitColor(afterTax, theme)));
 		rows.add(new Row("Next refresh", nextRefresh(priceUpdatedAt, refreshSeconds, nowMillis, priceFailed),
 			theme.SECONDARY));
-		return rows;
+		return Collections.unmodifiableList(rows);
 	}
 
-	private static Long buyProfitPerItem(PriceItem price, long buyPrice)
+	static Long projectedBuyNet(PriceItem price, long buyPrice)
 	{
-		Long exitPrice = price == null ? null : price.instantBuyPrice;
-		if (buyPrice <= 0 || exitPrice == null || exitPrice <= 0)
+		if (price == null || price.instantBuyPrice == null || buyPrice <= 0)
 		{
 			return null;
 		}
-		return exitPrice - Format.geTax(exitPrice) - buyPrice;
+		return price.instantBuyPrice - Format.geTax(price.instantBuyPrice) - buyPrice;
 	}
 
-	private static Long sellProfitPerItem(Long buyBasis, long sellPrice)
+	static Long projectedSellNet(long sellPrice, SlotCostBasisLedger.CostBasis costBasis)
 	{
-		if (buyBasis == null || buyBasis <= 0 || sellPrice <= 0)
+		if (sellPrice <= 0 || costBasis == null)
 		{
 			return null;
 		}
-		return sellPrice - Format.geTax(sellPrice) - buyBasis;
+		return sellPrice - Format.geTax(sellPrice) - costBasis.averagePrice;
+	}
+
+	static Row recommendationRow(GeRecommendationService.Snapshot snapshot, GpPilotTheme theme)
+	{
+		if (snapshot == null || snapshot.status == GeRecommendationService.Status.IDLE)
+		{
+			return null;
+		}
+		String label = "AI " + snapshot.side + " · info";
+		if (snapshot.status == GeRecommendationService.Status.LOADING)
+		{
+			return new Row(label, "Loading", theme.SECONDARY);
+		}
+		if (snapshot.status != GeRecommendationService.Status.READY || snapshot.response == null)
+		{
+			return new Row(label, "Unavailable", theme.SECONDARY);
+		}
+
+		String signal;
+		Color color;
+		switch (snapshot.response.signal)
+		{
+			case "favorable":
+				signal = "Favorable";
+				color = theme.PROFIT;
+				break;
+			case "caution":
+				signal = "Caution";
+				color = theme.WARNING;
+				break;
+			case "avoid":
+				signal = "Avoid";
+				color = theme.LOSS;
+				break;
+			case "hold":
+				signal = "Hold";
+				color = theme.SECONDARY;
+				break;
+			default:
+				return new Row(label, "Unavailable", theme.SECONDARY);
+		}
+		String detail = snapshot.response.recommendation.replaceAll("[\\p{Cntrl}]+", " ")
+			.replaceAll("\\s+", " ").trim();
+		if (detail.length() > 84)
+		{
+			detail = detail.substring(0, 81) + "...";
+		}
+		return new Row(label, detail.isEmpty() ? signal : signal + " · " + detail, color);
+	}
+
+	private static String costBasisText(SlotCostBasisLedger.CostBasis costBasis)
+	{
+		return costBasis == null ? "Not tracked"
+			: Format.exactGp(costBasis.averagePrice) + " · " + Format.exactNumber(costBasis.quantity) + " owned";
 	}
 
 	static long breakEvenSellPrice(long buyPrice)
@@ -143,27 +188,6 @@ final class GeSlotInfoFormatter
 			}
 		}
 		return low;
-	}
-
-	private static Long netAfterTax(SlotSnapshot offer, PriceItem price)
-	{
-		if (price == null)
-		{
-			return null;
-		}
-		if (offer.isBuy)
-		{
-			if (price.instantBuyPrice == null)
-			{
-				return null;
-			}
-			return price.instantBuyPrice - Format.geTax(price.instantBuyPrice) - offer.price;
-		}
-		if (price.instantSellPrice == null)
-		{
-			return null;
-		}
-		return offer.price - Format.geTax(offer.price) - price.instantSellPrice;
 	}
 
 	private static String nextRefresh(long updatedAt, int refreshSeconds, long nowMillis, boolean priceFailed)

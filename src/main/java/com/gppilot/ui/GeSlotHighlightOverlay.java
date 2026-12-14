@@ -2,6 +2,7 @@ package com.gppilot.ui;
 
 import com.gppilot.GpPilotPlugin;
 import com.gppilot.api.dto.PriceItem;
+import com.gppilot.slots.SlotCostBasisLedger;
 import com.gppilot.slots.SlotTrackerService;
 import com.gppilot.slots.SlotTrackerService.SlotDisplay;
 import com.gppilot.slots.SlotTrackerService.View;
@@ -47,6 +48,7 @@ public final class GeSlotHighlightOverlay extends Overlay
 	private String setupItemName;
 	private View currentView;
 	private List<SlotBounds> slotBounds = Collections.emptyList();
+	private Rectangle geFrameBounds = new Rectangle();
 
 	public GeSlotHighlightOverlay(GpPilotPlugin plugin, Client client,
 		SlotTrackerService slotTrackerService, GpPilotTheme theme)
@@ -108,6 +110,7 @@ public final class GeSlotHighlightOverlay extends Overlay
 		geOpen = false;
 		hoveredSlot = null;
 		slotBounds = Collections.emptyList();
+		geFrameBounds = new Rectangle();
 		currentView = slotTrackerService.getView();
 		if (client.getGameState() != GameState.LOGGED_IN || !currentView.enabled)
 		{
@@ -129,6 +132,7 @@ public final class GeSlotHighlightOverlay extends Overlay
 			return;
 		}
 
+		geFrameBounds = new Rectangle(frameBounds);
 		geOpen = true;
 		Point mouse = client.getMouseCanvasPosition();
 		List<SlotBounds> visible = new ArrayList<>(currentView.slots.size());
@@ -173,6 +177,12 @@ public final class GeSlotHighlightOverlay extends Overlay
 		return geOpen;
 	}
 
+	Rectangle getGeFrameBounds()
+	{
+		refreshState();
+		return geOpen ? new Rectangle(geFrameBounds) : null;
+	}
+
 	SlotDisplay getHoveredSlot()
 	{
 		refreshState();
@@ -211,6 +221,13 @@ public final class GeSlotHighlightOverlay extends Overlay
 			return null;
 		}
 
+		String side = setupSide(client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE));
+		if (side == null)
+		{
+			clearSetupSelection();
+			return null;
+		}
+
 		int itemId = client.getVarpValue(VarPlayerID.TRADINGPOST_SEARCH);
 		if (itemId <= 0)
 		{
@@ -220,15 +237,22 @@ public final class GeSlotHighlightOverlay extends Overlay
 
 		slotTrackerService.setSetupItemId(itemId);
 		PriceItem price = slotTrackerService.getPrice(itemId);
+		long setupPrice = client.getVarpLongValue(VarPlayerID.GE_NEWOFFER_PRICE);
+		SlotCostBasisLedger.CostBasis costBasis = slotTrackerService.getCostBasis(itemId);
 		if (setupItemNameId != itemId || price != null && price.name != null
 			&& !price.name.trim().isEmpty() && !price.name.equals(setupItemName))
 		{
 			setupItemNameId = itemId;
 			setupItemName = slotTrackerService.getItemName(itemId, price);
 		}
-		boolean isBuy = client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE) != 1;
-		long offerPrice = client.getVarpLongValue(VarPlayerID.GE_NEWOFFER_PRICE);
-		return new SetupDisplay(setupItemName, isBuy, offerPrice, slotTrackerService.getAverageBuyPrice(itemId), price);
+		return new SetupDisplay(itemId, setupItemName, price, side, setupPrice, costBasis);
+	}
+
+	static String setupSide(int offerType)
+	{
+		if (offerType == 0) return "BUY";
+		if (offerType == 1) return "SELL";
+		return null;
 	}
 
 	private void clearSetupSelection()
@@ -242,11 +266,6 @@ public final class GeSlotHighlightOverlay extends Overlay
 	{
 		refreshState();
 		return currentView;
-	}
-
-	Long getAverageBuyPrice(int itemId)
-	{
-		return slotTrackerService.getAverageBuyPrice(itemId);
 	}
 
 	private static Color withAlpha(Color color, int alpha)
@@ -301,19 +320,22 @@ public final class GeSlotHighlightOverlay extends Overlay
 
 	static final class SetupDisplay
 	{
+		final int itemId;
 		final String itemName;
-		final boolean isBuy;
-		final long offerPrice;
-		final Long averageBuyPrice;
 		final PriceItem price;
+		final String side;
+		final long setupPrice;
+		final SlotCostBasisLedger.CostBasis costBasis;
 
-		SetupDisplay(String itemName, boolean isBuy, long offerPrice, Long averageBuyPrice, PriceItem price)
+		SetupDisplay(int itemId, String itemName, PriceItem price, String side, long setupPrice,
+			SlotCostBasisLedger.CostBasis costBasis)
 		{
+			this.itemId = itemId;
 			this.itemName = itemName;
-			this.isBuy = isBuy;
-			this.offerPrice = offerPrice;
-			this.averageBuyPrice = averageBuyPrice;
 			this.price = price;
+			this.side = side;
+			this.setupPrice = setupPrice;
+			this.costBasis = costBasis;
 		}
 	}
 }

@@ -4,14 +4,18 @@ import com.gppilot.api.dto.AlertResponse;
 import com.gppilot.api.dto.ApiErrorBody;
 import com.gppilot.api.dto.PageResponse;
 import com.gppilot.api.dto.PriceResponse;
+import com.gppilot.api.dto.RecommendationResponse;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import com.google.gson.reflect.TypeToken;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.lang.reflect.Type;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,13 +31,16 @@ import java.util.Set;
 import java.util.TimeZone;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import okhttp3.Call;
 import okhttp3.Callback;
 import okhttp3.HttpUrl;
+import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
+import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
@@ -43,6 +50,8 @@ public final class GpPilotClient
 	public static final String BASE_URL = "https://gppilot.lovable.app/api/public";
 	static final long CACHE_TTL_MILLIS = 60_000L;
 	static final int MAX_CACHE_ENTRIES = 50;
+	private static final int MAX_RECOMMENDATION_RESPONSE_BYTES = 4096;
+	private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
 
 	public enum Tab
 	{
@@ -166,6 +175,132 @@ public final class GpPilotClient
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		parameters.put("ids", String.join(",", values));
 		fetch(Tab.SLOTS, "prices", parameters, PriceResponse.class, callback);
+	}
+
+	public Call fetchRecommendation(int itemId, String action,
+		Consumer<ApiResult<RecommendationResponse>> callback)
+	{
+		if (itemId <= 0 || !("buy".equalsIgnoreCase(action) || "sell".equalsIgnoreCase(action)))
+		{
+			throw new IllegalArgumentException("Recommendations require a positive item ID and buy or sell action");
+		}
+		HttpUrl base = HttpUrl.parse(baseUrl);
+		if (base == null)
+		{
+			throw new IllegalArgumentException("Invalid GpPilot base URL");
+		}
+
+		String normalizedAction = action.toLowerCase(Locale.ROOT);
+		String requestJson = gson.toJson(new RecommendationRequest(itemId, normalizedAction));
+		Request request = new Request.Builder()
+			.url(base.newBuilder().addPathSegment("recommendation").build())
+			.post(RequestBody.create(JSON, requestJson))
+			.header("Accept", "application/json")
+			.build();
+		Call call = client.newCall(request);
+		call.timeout().timeout(12, TimeUnit.SECONDS);
+		call.enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call failedCall, IOException e)
+			{
+				deliverRecommendation(callback, ApiResult.networkError(e));
+			}
+
+			@Override
+			public void onResponse(Call responseCall, Response response)
+			{
+				try (Response closeableResponse = response)
+				{
+					int code = closeableResponse.code();
+					if (code == 429)
+					{
+						deliverRecommendation(callback,
+							ApiResult.rateLimited(parseRetryAfter(closeableResponse.header("Retry-After"))));
+						return;
+					}
+					if (code == 400)
+					{
+						deliverRecommendation(callback, ApiResult.badRequest(Collections.emptyList()));
+						return;
+					}
+					if (code >= 500)
+					{
+						deliverRecommendation(callback, ApiResult.unavailable());
+						return;
+					}
+					if (!closeableResponse.isSuccessful())
+					{
+						deliverRecommendation(callback,
+							ApiResult.networkError(new IOException("GpPilot returned HTTP " + code)));
+						return;
+					}
+
+					ResponseBody responseBody = closeableResponse.body();
+					if (responseBody == null || responseBody.contentLength() > MAX_RECOMMENDATION_RESPONSE_BYTES)
+					{
+						deliverRecommendation(callback,
+							ApiResult.networkError(new IOException("GpPilot returned an oversized recommendation")));
+						return;
+					}
+					byte[] bytes = responseBody.byteStream().readNBytes(MAX_RECOMMENDATION_RESPONSE_BYTES + 1);
+					if (bytes.length > MAX_RECOMMENDATION_RESPONSE_BYTES)
+					{
+						deliverRecommendation(callback,
+							ApiResult.networkError(new IOException("GpPilot returned an oversized recommendation")));
+						return;
+					}
+					RecommendationResponse result = gson.fromJson(
+						new String(bytes, StandardCharsets.UTF_8), RecommendationResponse.class);
+					if (!isValidRecommendation(result, itemId, normalizedAction))
+					{
+						deliverRecommendation(callback,
+							ApiResult.networkError(new IOException("GpPilot returned an invalid recommendation")));
+						return;
+					}
+					deliverRecommendation(callback, ApiResult.success(result));
+				}
+				catch (IOException | JsonParseException | DateTimeParseException e)
+				{
+					deliverRecommendation(callback, ApiResult.networkError(e));
+				}
+			}
+		});
+		return call;
+	}
+
+	private static boolean isValidRecommendation(RecommendationResponse response, int itemId, String action)
+	{
+		if (response == null || response.itemId == null || response.itemId != itemId
+			|| !action.equals(response.action) || response.priceUpdatedAt == null
+			|| response.signal == null || response.recommendation == null)
+		{
+			return false;
+		}
+		if (!Arrays.asList("favorable", "caution", "avoid", "hold").contains(response.signal))
+		{
+			return false;
+		}
+		String text = response.recommendation.trim();
+		if (text.isEmpty() || text.length() > 240)
+		{
+			return false;
+		}
+		Instant.parse(response.priceUpdatedAt);
+		return true;
+	}
+
+	private static void deliverRecommendation(Consumer<ApiResult<RecommendationResponse>> callback,
+		ApiResult<RecommendationResponse> result)
+	{
+		try
+		{
+			callback.accept(result);
+		}
+		catch (RuntimeException e)
+		{
+			log.debug("GpPilot recommendation callback failed", e);
+		}
 	}
 
 	private <T> void fetch(Tab tab, String endpoint, Map<String, ?> parameters, Type type,
@@ -459,6 +594,18 @@ public final class GpPilotClient
 			format.setTimeZone(TimeZone.getTimeZone("GMT"));
 			Date retryAt = format.parse(value, new ParsePosition(0));
 			return retryAt == null ? 0 : Math.max(System.currentTimeMillis(), retryAt.getTime());
+		}
+	}
+
+	private static final class RecommendationRequest
+	{
+		private final int itemId;
+		private final String action;
+
+		private RecommendationRequest(int itemId, String action)
+		{
+			this.itemId = itemId;
+			this.action = action;
 		}
 	}
 

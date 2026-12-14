@@ -42,7 +42,6 @@ import net.runelite.client.ui.ClientUI;
 public final class SlotTrackerService
 {
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SlotTrackerService.class);
-	private static final String BUY_COST_BASIS_KEY = "buyCostBasis";
 	private final Client client;
 	private final ItemManager itemManager;
 	private final GpPilotConfig config;
@@ -59,9 +58,9 @@ public final class SlotTrackerService
 	private final ConcurrentHashMap<Integer, SlotSnapshot> snapshots = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<Integer, PriceItem> prices = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<Integer, SlotStatus> statuses = new ConcurrentHashMap<>();
-	private final BuyCostBasisLedger buyCostBasis;
 	private final SlotTransitionTracker transitions = new SlotTransitionTracker();
 	private final SlotReferenceStore references;
+	private final SlotCostBasisStore costBasis;
 	private volatile Set<Integer> missingIds = Collections.emptySet();
 	private volatile boolean online;
 	private volatile boolean failed;
@@ -95,8 +94,7 @@ public final class SlotTrackerService
 		this.loggedIn = loggedIn;
 		this.onUpdate = onUpdate;
 		this.references = new SlotReferenceStore(configManager, gson);
-		this.buyCostBasis = BuyCostBasisLedger.fromJson(
-			configManager.getRSProfileConfiguration("gppilot", BUY_COST_BASIS_KEY), gson);
+		this.costBasis = new SlotCostBasisStore(configManager, gson);
 	}
 
 	public synchronized void start()
@@ -165,7 +163,7 @@ public final class SlotTrackerService
 				GrandExchangeOffer offer = offers[slot];
 				if (offer != null && offer.getState() != GrandExchangeOfferState.EMPTY)
 				{
-					copyOffer(slot, offer, System.currentTimeMillis());
+					copyOffer(slot, offer, System.currentTimeMillis(), true);
 				}
 			}
 		}
@@ -193,25 +191,22 @@ public final class SlotTrackerService
 		}
 		if (offer.getState() == GrandExchangeOfferState.EMPTY)
 		{
-			if (buyCostBasis.clearSlot(slot))
-			{
-				saveBuyCostBasis();
-			}
 			snapshots.remove(slot);
 			prices.remove(slot);
 			statuses.remove(slot);
 			references.clear(slot);
+			costBasis.clearOffer(slot);
 			transitions.clear(slot);
 		}
 		else
 		{
-			copyOffer(slot, offer, System.currentTimeMillis());
+			copyOffer(slot, offer, System.currentTimeMillis(), false);
 		}
 		publish();
 		pollSoon();
 	}
 
-	private void copyOffer(int slot, GrandExchangeOffer offer, long changedAt)
+	private void copyOffer(int slot, GrandExchangeOffer offer, long changedAt, boolean loginSnapshot)
 	{
 		SlotSnapshot.OfferState state = mapState(offer.getState());
 		if (state == SlotSnapshot.OfferState.EMPTY)
@@ -224,10 +219,6 @@ public final class SlotTrackerService
 		String itemName = itemComposition == null ? null : itemComposition.getName();
 		SlotSnapshot next = new SlotSnapshot(slot, offer.getItemId(), itemName, offer.getPrice(),
 			offer.getTotalQuantity(), offer.getQuantitySold(), offer.getSpent(), state, changedAt);
-		if (buyCostBasis.observe(next))
-		{
-			saveBuyCostBasis();
-		}
 		if (previous != null && previous.sameOffer(next))
 		{
 			next = new SlotSnapshot(slot, next.itemId, next.itemName, next.price, next.totalQuantity,
@@ -239,6 +230,7 @@ public final class SlotTrackerService
 			transitions.clear(slot);
 		}
 		snapshots.put(slot, next);
+		costBasis.observe(next, loginSnapshot);
 	}
 
 	private void pollSoon()
@@ -288,9 +280,9 @@ public final class SlotTrackerService
 		return prices.get(itemId);
 	}
 
-	public Long getAverageBuyPrice(int itemId)
+	public SlotCostBasisLedger.CostBasis getCostBasis(int itemId)
 	{
-		return buyCostBasis.averageBuyPrice(itemId);
+		return costBasis.get(itemId);
 	}
 
 	public String getItemName(int itemId, PriceItem price)
@@ -302,11 +294,6 @@ public final class SlotTrackerService
 		net.runelite.api.ItemComposition composition = itemManager.getItemComposition(itemId);
 		return composition == null || composition.getName() == null
 			? "Item " + itemId : composition.getName();
-	}
-
-	private void saveBuyCostBasis()
-	{
-		configManager.setRSProfileConfiguration("gppilot", BUY_COST_BASIS_KEY, buyCostBasis.toJson(gson));
 	}
 
 	private void handlePrices(ApiResult<PriceResponse> result)
@@ -481,11 +468,12 @@ public final class SlotTrackerService
 			SlotSnapshot offer = snapshots.get(slot);
 			if (offer == null)
 			{
-				displays.add(new SlotDisplay(slot, null, null, null));
+				displays.add(new SlotDisplay(slot, null, null, null, null));
 			}
 			else
 			{
-				displays.add(new SlotDisplay(slot, offer, prices.get(offer.itemId), statuses.get(offer.slot)));
+				displays.add(new SlotDisplay(slot, offer, prices.get(offer.itemId), statuses.get(offer.slot),
+					costBasis.get(offer.itemId)));
 			}
 		}
 		int active = 0;
@@ -550,13 +538,16 @@ public final class SlotTrackerService
 		public final SlotSnapshot offer;
 		public final PriceItem price;
 		public final SlotStatus status;
+		public final SlotCostBasisLedger.CostBasis costBasis;
 
-		private SlotDisplay(int slot, SlotSnapshot offer, PriceItem price, SlotStatus status)
+		private SlotDisplay(int slot, SlotSnapshot offer, PriceItem price, SlotStatus status,
+			SlotCostBasisLedger.CostBasis costBasis)
 		{
 			this.slot = slot;
 			this.offer = offer;
 			this.price = price;
 			this.status = status;
+			this.costBasis = costBasis;
 		}
 	}
 

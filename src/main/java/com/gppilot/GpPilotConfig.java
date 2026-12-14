@@ -48,6 +48,10 @@ public interface GpPilotConfig extends Config
 		warning = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers")
 	default boolean slotTrackerEnabled() { return false; }
 
+	@ConfigItem(keyName = "slotAiRecommendationsEnabled", name = "AI buy/sell recommendations", description = "Show an informational item- and action-specific AI signal in the GE info box", section = SLOTS,
+		warning = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers")
+	default boolean slotAiRecommendationsEnabled() { return false; }
+
 	@Range(min = 60, max = 600)
 	@ConfigItem(keyName = "slotCheckSeconds", name = "Price check interval", description = "How often active offers are compared with market prices", section = SLOTS)
 	@Units("seconds")

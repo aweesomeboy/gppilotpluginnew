@@ -228,7 +228,8 @@ public final class GeSlotHighlightOverlay extends Overlay
 			return null;
 		}
 
-		int itemId = client.getVarpValue(VarPlayerID.TRADINGPOST_SEARCH);
+		int itemId = resolveSetupItemId(getHoveredSearchResultItemId(),
+			client.getVarpValue(VarPlayerID.TRADINGPOST_SEARCH));
 		if (itemId <= 0)
 		{
 			clearSetupSelection();
@@ -246,6 +247,74 @@ public final class GeSlotHighlightOverlay extends Overlay
 			setupItemName = slotTrackerService.getItemName(itemId, price);
 		}
 		return new SetupDisplay(itemId, setupItemName, price, side, setupPrice, costBasis);
+	}
+
+	private int getHoveredSearchResultItemId()
+	{
+		Widget results = client.getWidget(InterfaceID.Chatbox.MES_LAYER_SCROLLCONTENTS);
+		Point mouse = client.getMouseCanvasPosition();
+		if (results == null || results.isHidden() || mouse == null)
+		{
+			return -1;
+		}
+
+		Widget[] children = results.getDynamicChildren();
+		if (children == null || children.length < 3)
+		{
+			return -1;
+		}
+
+		int resultCount = children.length / 3;
+		int[] itemIds = new int[resultCount];
+		Rectangle[] resultBounds = new Rectangle[resultCount];
+		for (int i = 0; i < resultCount; i++)
+		{
+			Rectangle bounds = null;
+			for (int childIndex = i * 3; childIndex < i * 3 + 3; childIndex++)
+			{
+				Widget child = children[childIndex];
+				if (child == null || child.isHidden())
+				{
+					continue;
+				}
+				if (itemIds[i] <= 0 && child.getItemId() > 0)
+				{
+					itemIds[i] = child.getItemId();
+				}
+				Rectangle childBounds = child.getBounds();
+				if (childBounds != null && childBounds.width > 0 && childBounds.height > 0)
+				{
+					bounds = bounds == null ? new Rectangle(childBounds) : bounds.union(childBounds);
+				}
+			}
+			resultBounds[i] = bounds;
+		}
+
+		return hoveredSearchResultItemId(mouse, itemIds, resultBounds);
+	}
+
+	static int resolveSetupItemId(int hoveredItemId, int selectedItemId)
+	{
+		return hoveredItemId > 0 ? hoveredItemId : selectedItemId;
+	}
+
+	static int hoveredSearchResultItemId(Point mouse, int[] itemIds, Rectangle[] resultBounds)
+	{
+		if (mouse == null || itemIds == null || resultBounds == null)
+		{
+			return -1;
+		}
+
+		int resultCount = Math.min(itemIds.length, resultBounds.length);
+		for (int i = 0; i < resultCount; i++)
+		{
+			if (itemIds[i] > 0 && resultBounds[i] != null
+				&& resultBounds[i].contains(mouse.getX(), mouse.getY()))
+			{
+				return itemIds[i];
+			}
+		}
+		return -1;
 	}
 
 	static String setupSide(int offerType)

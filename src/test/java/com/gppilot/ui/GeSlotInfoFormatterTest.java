@@ -1,6 +1,7 @@
 package com.gppilot.ui;
 
 import com.gppilot.api.dto.PriceItem;
+import com.gppilot.slots.SlotCostBasisLedger;
 import com.gppilot.slots.SlotSnapshot;
 import com.gppilot.slots.SlotStatus;
 import java.awt.Color;
@@ -25,17 +26,17 @@ public class GeSlotInfoFormatterTest
 		SlotStatus status = new SlotStatus(SlotStatus.Kind.COMPETITIVE, 1, 100L, 100L,
 			null, null, "Competitive");
 
-		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, price, status,
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, price, status, null,
 			980_000L, 60, 1_000_000L, false, theme);
 
 		assertEquals("Competitive", value(rows, "Status"));
-		assertEquals("15 gp", value(rows, "Net"));
-		assertEquals("15.0%", value(rows, "ROI"));
+		assertEquals("23 gp", value(rows, "Net"));
+		assertEquals("23.0%", value(rows, "ROI"));
 		assertEquals("100 gp", value(rows, "Buy"));
 		assertEquals("125 gp", value(rows, "Sell"));
 		assertEquals("102 gp", value(rows, "BE sell"));
+		assertEquals("Not tracked", value(rows, "Cost basis"));
 		assertEquals("11 / 55", value(rows, "Liquidity (5m / 24h)"));
-		assertEquals("23 gp", value(rows, "After tax"));
 		assertEquals("≈ 40s", value(rows, "Next refresh"));
 	}
 
@@ -50,17 +51,19 @@ public class GeSlotInfoFormatterTest
 		price.geTax = 2L;
 		price.volume5m = 11L;
 		price.volume24h = 55L;
+		SlotCostBasisLedger.CostBasis basis = costBasis(1, 100);
 
-		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.setupRows("SELL", price,
-			980_000L, 60, 1_000_000L, false, theme);
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.setupRows("SELL", price, 130,
+			basis, 980_000L, 60, 1_000_000L, false, theme);
 
 		assertEquals("Sell setup", value(rows, "Status"));
-		assertEquals("15 gp", value(rows, "Net"));
-		assertEquals("15.0%", value(rows, "ROI"));
+		assertEquals("28 gp", value(rows, "Net"));
+		assertEquals("28.0%", value(rows, "ROI"));
 		assertEquals("100 gp", value(rows, "Buy"));
 		assertEquals("125 gp", value(rows, "Sell"));
+		assertEquals("130 gp", value(rows, "Your ask"));
+		assertEquals("100 gp · 1 owned", value(rows, "Cost basis"));
 		assertEquals("11 / 55", value(rows, "Liquidity (5m / 24h)"));
-		assertEquals("123 gp", value(rows, "After tax"));
 		assertEquals("≈ 40s", value(rows, "Next refresh"));
 	}
 
@@ -76,17 +79,17 @@ public class GeSlotInfoFormatterTest
 		price.volume5m = 11L;
 		price.volume24h = 55L;
 
-		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.setupRows("BUY", price,
-			980_000L, 60, 1_000_000L, false, theme);
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.setupRows("BUY", price, 100,
+			null, 980_000L, 60, 1_000_000L, false, theme);
 
 		assertEquals("Buy setup", value(rows, "Status"));
 		assertEquals(theme.PROFIT, color(rows, "Status"));
-		assertEquals("15 gp", value(rows, "Net"));
-		assertEquals("15.0%", value(rows, "ROI"));
+		assertEquals("23 gp", value(rows, "Net"));
+		assertEquals("23.0%", value(rows, "ROI"));
 		assertEquals("100 gp", value(rows, "Buy"));
 		assertEquals("125 gp", value(rows, "Sell"));
+		assertEquals("100 gp", value(rows, "Your bid"));
 		assertEquals("11 / 55", value(rows, "Liquidity (5m / 24h)"));
-		assertEquals("123 gp", value(rows, "After tax"));
 		assertEquals("≈ 40s", value(rows, "Next refresh"));
 	}
 
@@ -107,7 +110,7 @@ public class GeSlotInfoFormatterTest
 		SlotStatus status = new SlotStatus(SlotStatus.Kind.UNKNOWN, 0, null, null,
 			null, null, "No price data");
 
-		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, null, status,
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, null, status, null,
 			0, 60, 1_000_000L, false, theme);
 
 		assertEquals("No price data", value(rows, "Status"));
@@ -115,6 +118,30 @@ public class GeSlotInfoFormatterTest
 		assertEquals("—", value(rows, "ROI"));
 		assertEquals("— / —", value(rows, "Liquidity (5m / 24h)"));
 		assertEquals("Waiting for prices", value(rows, "Next refresh"));
+	}
+
+	@Test
+	public void leavesSellProfitUnavailableWithoutTrackedCostBasis()
+	{
+		GpPilotTheme theme = new GpPilotTheme();
+		SlotSnapshot offer = new SlotSnapshot(0, 100, "Orange", 125, 10, 0, 0,
+			SlotSnapshot.OfferState.SELLING, 0);
+
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(offer, null,
+			status(SlotStatus.Kind.UNKNOWN), null,
+			0, 60, 1_000_000L, false, theme);
+
+		assertEquals("—", value(rows, "Net"));
+		assertEquals("—", value(rows, "ROI"));
+		assertEquals("Not tracked", value(rows, "Cost basis"));
+	}
+
+	private static SlotCostBasisLedger.CostBasis costBasis(long quantity, long totalCost)
+	{
+		SlotCostBasisLedger ledger = new SlotCostBasisLedger();
+		ledger.observe(new SlotSnapshot(0, 100, 100, (int) quantity, (int) quantity, totalCost,
+			SlotSnapshot.OfferState.BUYING, 0), false);
+		return ledger.get(100);
 	}
 
 	@Test

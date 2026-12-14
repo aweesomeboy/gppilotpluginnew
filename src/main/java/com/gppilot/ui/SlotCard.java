@@ -274,30 +274,49 @@ public final class SlotCard extends JPanel
 	private JLabel extraLine()
 	{
 		SlotStatus status = display.status;
-		String text = null;
+		String text = status == null ? null : status.moveWarning;
 		Color color = theme.SECONDARY;
 		if (status != null && status.moveWarning != null)
 		{
-			text = status.moveWarning;
 			color = theme.WARNING;
 		}
-		else if (display.price != null && !display.offer.isBuy)
+		if (display.offer.isBuy && display.price != null && display.price.instantBuyPrice != null)
 		{
-			long afterTax = display.offer.price - Format.geTax(display.offer.price);
-			text = "After tax: " + Format.exactNumber(afterTax) + " each";
+			long buyPrice = display.offer.price;
+			if (!display.offer.isActive() && display.costBasis != null)
+			{
+				buyPrice = display.costBasis.averagePrice;
+			}
+			Long net = GeSlotInfoFormatter.projectedBuyNet(display.price, buyPrice);
+			if (net != null)
+			{
+				text = appendDetail(text, "Sell now: " + Format.signedProfit(net) + " each after tax");
+			}
 		}
-		else if (display.price != null && display.offer.state == SlotSnapshot.OfferState.BOUGHT
-			&& display.price.instantBuyPrice != null)
+		else if (!display.offer.isBuy)
 		{
-			long afterTax = display.price.instantBuyPrice - Format.geTax(display.price.instantBuyPrice);
-			text = "Sell now ≈ " + Format.exactNumber(display.price.instantBuyPrice) + " → "
-				+ Format.signedProfit(afterTax - display.offer.price) + " each after tax";
+			Long net = GeSlotInfoFormatter.projectedSellNet(display.offer.price, display.costBasis);
+			if (net != null)
+			{
+				text = appendDetail(text, "Net after tax: " + Format.signedProfit(net) + " each");
+			}
+			else
+			{
+				long afterTax = display.offer.price - Format.geTax(display.offer.price);
+				text = appendDetail(text, "After tax: " + Format.exactNumber(afterTax)
+					+ " each · cost basis not tracked");
+			}
 		}
 		if (text == null) return null;
 		JLabel label = new JLabel(text);
 		label.setFont(theme.smallFont);
 		label.setForeground(color);
 		return label;
+	}
+
+	private static String appendDetail(String existing, String detail)
+	{
+		return existing == null || existing.isEmpty() ? detail : existing + " · " + detail;
 	}
 
 	private JPanel expandedDetails()

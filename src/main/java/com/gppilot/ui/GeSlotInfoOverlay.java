@@ -58,8 +58,9 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 				.text(setup.itemName + " · " + setup.side)
 				.color(theme.HIGHLIGHT)
 				.build());
-			addRows(GeSlotInfoFormatter.setupRows(setup.side, setup.price, view.priceUpdatedAt,
-				config.slotCheckSeconds(), System.currentTimeMillis(), view.failed, theme));
+			addRows(GeSlotInfoFormatter.setupRows(setup.side, setup.price, setup.setupPrice,
+				setup.costBasis, view.priceUpdatedAt, config.slotCheckSeconds(),
+				System.currentTimeMillis(), view.failed, theme));
 			return renderOutsideGe(graphics);
 		}
 		if (!slotOverlay.isGeOpen())
@@ -81,8 +82,8 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 
 		SlotTrackerService.View view = slotOverlay.getCurrentView();
 		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.rows(display.offer, display.price,
-			display.status, view.priceUpdatedAt, config.slotCheckSeconds(), System.currentTimeMillis(),
-			view.failed, theme);
+			display.status, display.costBasis, view.priceUpdatedAt, config.slotCheckSeconds(),
+			System.currentTimeMillis(), view.failed, theme);
 		addRows(rows);
 		return renderOutsideGe(graphics);
 	}

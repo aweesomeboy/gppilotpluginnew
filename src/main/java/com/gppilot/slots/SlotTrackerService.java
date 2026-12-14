@@ -60,6 +60,7 @@ public final class SlotTrackerService
 	private final ConcurrentHashMap<Integer, SlotStatus> statuses = new ConcurrentHashMap<>();
 	private final SlotTransitionTracker transitions = new SlotTransitionTracker();
 	private final SlotReferenceStore references;
+	private final SlotCostBasisStore costBasis;
 	private volatile Set<Integer> missingIds = Collections.emptySet();
 	private volatile boolean online;
 	private volatile boolean failed;
@@ -93,6 +94,7 @@ public final class SlotTrackerService
 		this.loggedIn = loggedIn;
 		this.onUpdate = onUpdate;
 		this.references = new SlotReferenceStore(configManager, gson);
+		this.costBasis = new SlotCostBasisStore(configManager, gson);
 	}
 
 	public synchronized void start()
@@ -161,7 +163,7 @@ public final class SlotTrackerService
 				GrandExchangeOffer offer = offers[slot];
 				if (offer != null && offer.getState() != GrandExchangeOfferState.EMPTY)
 				{
-					copyOffer(slot, offer, System.currentTimeMillis());
+					copyOffer(slot, offer, System.currentTimeMillis(), true);
 				}
 			}
 		}
@@ -193,17 +195,18 @@ public final class SlotTrackerService
 			prices.remove(slot);
 			statuses.remove(slot);
 			references.clear(slot);
+			costBasis.clearOffer(slot);
 			transitions.clear(slot);
 		}
 		else
 		{
-			copyOffer(slot, offer, System.currentTimeMillis());
+			copyOffer(slot, offer, System.currentTimeMillis(), false);
 		}
 		publish();
 		pollSoon();
 	}
 
-	private void copyOffer(int slot, GrandExchangeOffer offer, long changedAt)
+	private void copyOffer(int slot, GrandExchangeOffer offer, long changedAt, boolean loginSnapshot)
 	{
 		SlotSnapshot.OfferState state = mapState(offer.getState());
 		if (state == SlotSnapshot.OfferState.EMPTY)
@@ -227,6 +230,7 @@ public final class SlotTrackerService
 			transitions.clear(slot);
 		}
 		snapshots.put(slot, next);
+		costBasis.observe(next, loginSnapshot);
 	}
 
 	private void pollSoon()
@@ -274,6 +278,11 @@ public final class SlotTrackerService
 	public PriceItem getPrice(int itemId)
 	{
 		return prices.get(itemId);
+	}
+
+	public SlotCostBasisLedger.CostBasis getCostBasis(int itemId)
+	{
+		return costBasis.get(itemId);
 	}
 
 	public String getItemName(int itemId, PriceItem price)
@@ -459,11 +468,12 @@ public final class SlotTrackerService
 			SlotSnapshot offer = snapshots.get(slot);
 			if (offer == null)
 			{
-				displays.add(new SlotDisplay(slot, null, null, null));
+				displays.add(new SlotDisplay(slot, null, null, null, null));
 			}
 			else
 			{
-				displays.add(new SlotDisplay(slot, offer, prices.get(offer.itemId), statuses.get(offer.slot)));
+				displays.add(new SlotDisplay(slot, offer, prices.get(offer.itemId), statuses.get(offer.slot),
+					costBasis.get(offer.itemId)));
 			}
 		}
 		int active = 0;
@@ -528,13 +538,16 @@ public final class SlotTrackerService
 		public final SlotSnapshot offer;
 		public final PriceItem price;
 		public final SlotStatus status;
+		public final SlotCostBasisLedger.CostBasis costBasis;
 
-		private SlotDisplay(int slot, SlotSnapshot offer, PriceItem price, SlotStatus status)
+		private SlotDisplay(int slot, SlotSnapshot offer, PriceItem price, SlotStatus status,
+			SlotCostBasisLedger.CostBasis costBasis)
 		{
 			this.slot = slot;
 			this.offer = offer;
 			this.price = price;
 			this.status = status;
+			this.costBasis = costBasis;
 		}
 	}
 

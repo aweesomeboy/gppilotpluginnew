@@ -2,6 +2,7 @@ package com.gppilot.ui;
 
 import com.gppilot.GpPilotPlugin;
 import com.gppilot.api.dto.PriceItem;
+import com.gppilot.slots.SlotCostBasisLedger;
 import com.gppilot.slots.SlotTrackerService;
 import com.gppilot.slots.SlotTrackerService.SlotDisplay;
 import com.gppilot.slots.SlotTrackerService.View;
@@ -236,13 +237,15 @@ public final class GeSlotHighlightOverlay extends Overlay
 
 		slotTrackerService.setSetupItemId(itemId);
 		PriceItem price = slotTrackerService.getPrice(itemId);
+		long setupPrice = client.getVarpLongValue(VarPlayerID.GE_NEWOFFER_PRICE);
+		SlotCostBasisLedger.CostBasis costBasis = slotTrackerService.getCostBasis(itemId);
 		if (setupItemNameId != itemId || price != null && price.name != null
 			&& !price.name.trim().isEmpty() && !price.name.equals(setupItemName))
 		{
 			setupItemNameId = itemId;
 			setupItemName = slotTrackerService.getItemName(itemId, price);
 		}
-		return new SetupDisplay(setupItemName, price, side);
+		return new SetupDisplay(setupItemName, price, side, setupPrice, costBasis);
 	}
 
 	static String setupSide(int offerType)
@@ -320,12 +323,17 @@ public final class GeSlotHighlightOverlay extends Overlay
 		final String itemName;
 		final PriceItem price;
 		final String side;
+		final long setupPrice;
+		final SlotCostBasisLedger.CostBasis costBasis;
 
-		SetupDisplay(String itemName, PriceItem price, String side)
+		SetupDisplay(String itemName, PriceItem price, String side, long setupPrice,
+			SlotCostBasisLedger.CostBasis costBasis)
 		{
 			this.itemName = itemName;
 			this.price = price;
 			this.side = side;
+			this.setupPrice = setupPrice;
+			this.costBasis = costBasis;
 		}
 	}
 }

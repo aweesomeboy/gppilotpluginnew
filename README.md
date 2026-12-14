@@ -20,6 +20,8 @@ The Slots tab reads your own offers from RuneLite locally and compares them with
 
 The tracker and its notifications can be configured independently. The tracker is **off by default** because each request to the third-party API reveals your IP address. When enabled, requests contain only the item IDs needed for price lookups; offer prices, quantities, account details, and player information are never sent. The tracker never interacts with GE offers.
 
+GpPilot also keeps a local weighted-average cost basis from buy fills it observes, saves it to the active RuneLite profile, and reduces it as sell fills complete. The GE preview estimates profit after tax using your entered buy/sell price and this tracked basis. Items bought before GpPilot observed their offer, or outside the GE, have an unknown cost basis and are not assigned a guessed profit. These estimates are informational and do not guarantee a sale or fill.
+
 The tracker requires the public `/api/public/prices` endpoint described in the build guide's website-repository E1 step. Alert and panel polling remain independently opt-in.
 
 ## Settings

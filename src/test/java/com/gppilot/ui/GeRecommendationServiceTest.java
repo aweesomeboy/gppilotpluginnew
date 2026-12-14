@@ -88,7 +88,7 @@ public class GeRecommendationServiceTest
 	}
 
 	@Test
-	public void rejectsResponseForDifferentSelectionAndFormatsCompactRecommendation()
+	public void rejectsMismatchedSelectionAndKeepsFullRecommendationForWrapping()
 	{
 		FakeRequester requester = new FakeRequester();
 		GeRecommendationService service = new GeRecommendationService(requester, () -> 1000L);
@@ -100,15 +100,18 @@ public class GeRecommendationServiceTest
 		GeRecommendationService goodService = new GeRecommendationService(goodRequester, () -> 1000L);
 		goodService.select(true, 4151, "BUY");
 		goodRequester.requests.get(0).reply(ApiResult.success(response(4151, "buy", "favorable",
-			"Stable\tmarket\nand healthy volume with a much longer explanation that must be shortened")));
-		GeSlotInfoFormatter.Row row = GeSlotInfoFormatter.recommendationRow(
+			"Stable\tmarket\nand healthy volume with a much longer explanation that should remain fully readable "
+				+ "inside the Grand Exchange information box after word wrapping")));
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.recommendationRows(
 			goodService.getSnapshot(), new GpPilotTheme());
 
-		assertNotNull(row);
-		assertEquals("AI BUY · info", row.label);
-		assertTrue(row.value.startsWith("Favorable · Stable market and healthy volume"));
-		assertFalse(row.value.contains("\n"));
-		assertTrue(row.value.length() <= 100);
+		assertEquals(2, rows.size());
+		assertEquals("AI BUY · info", rows.get(0).label);
+		assertEquals("Favorable", rows.get(0).value);
+		assertEquals("Stable market and healthy volume with a much longer explanation that should remain fully readable "
+			+ "inside the Grand Exchange information box after word wrapping", rows.get(1).label);
+		assertEquals("", rows.get(1).value);
+		assertTrue(rows.get(1).fullWidth);
 	}
 
 	private static RecommendationResponse response(int itemId, String action, String signal, String text)

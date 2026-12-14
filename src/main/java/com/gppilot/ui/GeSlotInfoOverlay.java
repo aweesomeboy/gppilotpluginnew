@@ -65,8 +65,8 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 			addRows(GeSlotInfoFormatter.setupRows(setup.side, setup.price, setup.setupPrice,
 				setup.costBasis, view.priceUpdatedAt, config.slotCheckSeconds(),
 				System.currentTimeMillis(), view.failed, theme));
-			addRecommendationRow(recommendation);
-			return renderOutsideGe(graphics);
+			int extraRecommendationLines = addRecommendationRows(recommendation, graphics);
+			return renderOutsideGe(graphics, extraRecommendationLines);
 		}
 		if (!slotOverlay.isGeOpen())
 		{
@@ -94,27 +94,43 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 			display.status, display.costBasis, view.priceUpdatedAt, config.slotCheckSeconds(),
 			System.currentTimeMillis(), view.failed, theme);
 		addRows(rows);
-		addRecommendationRow(recommendation);
-		return renderOutsideGe(graphics);
+		int extraRecommendationLines = addRecommendationRows(recommendation, graphics);
+		return renderOutsideGe(graphics, extraRecommendationLines);
 	}
 
-	private void addRecommendationRow(GeRecommendationService.Snapshot snapshot)
+	private int addRecommendationRows(GeRecommendationService.Snapshot snapshot, Graphics2D graphics)
 	{
-		GeSlotInfoFormatter.Row row = GeSlotInfoFormatter.recommendationRow(snapshot, theme);
-		if (row != null)
+		FontMetrics metrics = graphics.getFontMetrics(theme.smallFont);
+		int extraLines = 0;
+		int safeTextWidth = GeSlotInfoPlacement.MIN_PANEL_WIDTH - 24;
+		for (GeSlotInfoFormatter.Row row : GeSlotInfoFormatter.recommendationRows(snapshot, theme))
 		{
-			panelComponent.getChildren().add(LineComponent.builder()
-				.left(row.label)
-				.right(row.value)
-				.leftColor(theme.SECONDARY)
-				.rightColor(row.color)
-				.leftFont(theme.smallFont)
-				.rightFont(theme.smallFont)
-				.build());
+			if (row.fullWidth)
+			{
+				extraLines += Math.max(0, wrappedLineCount(row.label, metrics, safeTextWidth) - 1);
+				panelComponent.getChildren().add(LineComponent.builder()
+					.left(row.label)
+					.right("")
+					.leftColor(row.color)
+					.leftFont(theme.smallFont)
+					.build());
+			}
+			else
+			{
+				panelComponent.getChildren().add(LineComponent.builder()
+					.left(row.label)
+					.right(row.value)
+					.leftColor(theme.SECONDARY)
+					.rightColor(row.color)
+					.leftFont(theme.smallFont)
+					.rightFont(theme.smallFont)
+					.build());
+			}
 		}
+		return extraLines;
 	}
 
-	private Dimension renderOutsideGe(Graphics2D graphics)
+	private Dimension renderOutsideGe(Graphics2D graphics, int extraRecommendationLines)
 	{
 		Rectangle frameBounds = slotOverlay.getGeFrameBounds();
 		if (frameBounds == null)
@@ -126,7 +142,8 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 		FontMetrics titleMetrics = graphics.getFontMetrics(theme.titleFont);
 		int childCount = panelComponent.getChildren().size();
 		int estimatedHeight = 12 + titleMetrics.getHeight() + 6
-			+ Math.max(0, childCount - 1) * (rowMetrics.getHeight() + 6);
+			+ Math.max(0, childCount - 1) * (rowMetrics.getHeight() + 6)
+			+ extraRecommendationLines * rowMetrics.getHeight();
 		estimatedHeight = Math.max(estimatedHeight, getBounds().height);
 
 		GeSlotInfoPlacement.Placement placement = GeSlotInfoPlacement.find(frameBounds,
@@ -143,6 +160,27 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 			return null;
 		}
 		return super.render(graphics);
+	}
+
+	private static int wrappedLineCount(String text, FontMetrics metrics, int maxWidth)
+	{
+		int lines = 1;
+		int lineWidth = 0;
+		int spaceWidth = metrics.stringWidth(" ");
+		for (String word : text.split(" "))
+		{
+			int wordWidth = metrics.stringWidth(word);
+			if (lineWidth > 0 && lineWidth + spaceWidth + wordWidth > maxWidth)
+			{
+				lines++;
+				lineWidth = wordWidth;
+			}
+			else
+			{
+				lineWidth += (lineWidth == 0 ? 0 : spaceWidth) + wordWidth;
+			}
+		}
+		return lines;
 	}
 
 	private void addRows(List<GeSlotInfoFormatter.Row> rows)

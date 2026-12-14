@@ -120,6 +120,14 @@ final class GeSlotInfoFormatter
 		{
 			return Collections.singletonList(new Row(label, "Loading", theme.SECONDARY));
 		}
+		if (snapshot.status == GeRecommendationService.Status.NOT_FOUND)
+		{
+			return Collections.singletonList(new Row(label, "No market data", theme.SECONDARY));
+		}
+		if (snapshot.status == GeRecommendationService.Status.RATE_LIMITED)
+		{
+			return Collections.singletonList(new Row(label, "Rate limited", theme.WARNING));
+		}
 		if (snapshot.status != GeRecommendationService.Status.READY || snapshot.response == null)
 		{
 			return Collections.singletonList(new Row(label, "Unavailable", theme.SECONDARY));

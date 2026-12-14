@@ -224,6 +224,11 @@ public final class GpPilotClient
 						deliverRecommendation(callback, ApiResult.badRequest(Collections.emptyList()));
 						return;
 					}
+					if (code == 404)
+					{
+						deliverRecommendation(callback, ApiResult.notFound());
+						return;
+					}
 					if (code >= 500)
 					{
 						deliverRecommendation(callback, ApiResult.unavailable());
@@ -252,10 +257,13 @@ public final class GpPilotClient
 					}
 					RecommendationResponse result = gson.fromJson(
 						new String(bytes, StandardCharsets.UTF_8), RecommendationResponse.class);
-					if (!isValidRecommendation(result, itemId, normalizedAction))
+					String invalidReason = recommendationValidationError(result, itemId, normalizedAction);
+					if (invalidReason != null)
 					{
+						log.debug("GpPilot returned an invalid recommendation for item {}: {}", itemId, invalidReason);
 						deliverRecommendation(callback,
-							ApiResult.networkError(new IOException("GpPilot returned an invalid recommendation")));
+							ApiResult.networkError(new IOException("GpPilot returned an invalid recommendation: "
+								+ invalidReason)));
 						return;
 					}
 					deliverRecommendation(callback, ApiResult.success(result));
@@ -269,25 +277,58 @@ public final class GpPilotClient
 		return call;
 	}
 
-	private static boolean isValidRecommendation(RecommendationResponse response, int itemId, String action)
+	private static String recommendationValidationError(RecommendationResponse response, int itemId, String action)
 	{
-		if (response == null || response.itemId == null || response.itemId != itemId
-			|| !action.equals(response.action) || response.priceUpdatedAt == null
-			|| response.signal == null || response.recommendation == null)
+		if (response == null)
 		{
-			return false;
+			return "empty response";
+		}
+		if (response.itemId == null)
+		{
+			return "missing item ID";
+		}
+		if (response.itemId != itemId)
+		{
+			return "item ID mismatch";
+		}
+		if (!action.equals(response.action))
+		{
+			return "action mismatch";
+		}
+		if (response.priceUpdatedAt == null)
+		{
+			return "missing price update time";
+		}
+		if (response.signal == null)
+		{
+			return "missing signal";
 		}
 		if (!Arrays.asList("favorable", "caution", "avoid", "hold").contains(response.signal))
 		{
-			return false;
+			return "unsupported signal";
+		}
+		if (response.recommendation == null)
+		{
+			return "missing recommendation";
 		}
 		String text = response.recommendation.trim();
-		if (text.isEmpty() || text.length() > 240)
+		if (text.isEmpty())
 		{
-			return false;
+			return "empty recommendation";
 		}
-		Instant.parse(response.priceUpdatedAt);
-		return true;
+		if (text.length() > 240)
+		{
+			return "recommendation exceeds 240 characters";
+		}
+		try
+		{
+			Instant.parse(response.priceUpdatedAt);
+		}
+		catch (DateTimeParseException e)
+		{
+			return "invalid price update time";
+		}
+		return null;
 	}
 
 	private static void deliverRecommendation(Consumer<ApiResult<RecommendationResponse>> callback,

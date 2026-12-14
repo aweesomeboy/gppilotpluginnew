@@ -16,6 +16,10 @@ public final class GeRecommendationService
 {
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GeRecommendationService.class);
 	private static final long CACHE_TTL_MILLIS = 60_000L;
+	private static final long NOT_FOUND_CACHE_TTL_MILLIS = 60_000L;
+	static final long REQUEST_DEBOUNCE_MILLIS = 400L;
+	static final long MIN_REQUEST_INTERVAL_MILLIS = 1_000L;
+	private static final long DEFAULT_RATE_LIMIT_BACKOFF_MILLIS = 30_000L;
 	private static final int MAX_CACHE_ENTRIES = 32;
 
 	private final Requester requester;
@@ -30,6 +34,13 @@ public final class GeRecommendationService
 	};
 	private long sequence;
 	private String currentKey;
+	private int currentItemId;
+	private String currentAction;
+	private String currentSide;
+	private long requestNotBefore;
+	private long nextRequestAt;
+	private long rateLimitUntil;
+	private boolean requestPending;
 	private Cancelable activeCall;
 	private volatile Snapshot snapshot = Snapshot.idle();
 
@@ -57,29 +68,47 @@ public final class GeRecommendationService
 
 		String action = side.toLowerCase(Locale.ROOT);
 		String key = itemId + ":" + action;
-		if (key.equals(currentKey) && snapshot.expiresAt > clock.getAsLong())
+		long now = clock.getAsLong();
+		if (key.equals(currentKey))
 		{
-			return snapshot;
+			if (snapshot.status == Status.LOADING)
+			{
+				startPendingRequestIfReady(now);
+				return snapshot;
+			}
+			if (snapshot.expiresAt > now)
+			{
+				return snapshot;
+			}
 		}
 
 		cancelActive();
 		currentKey = key;
-		long requestSequence = ++sequence;
+		currentItemId = itemId;
+		currentAction = action;
+		currentSide = side;
+		++sequence;
+		requestPending = false;
 		CachedRecommendation cached = cache.get(key);
-		long now = clock.getAsLong();
 		if (cached != null && cached.expiresAt > now)
 		{
-			snapshot = Snapshot.ready(side, cached.response, cached.expiresAt);
+			snapshot = cached.status == Status.NOT_FOUND
+				? Snapshot.notFound(side, cached.expiresAt)
+				: Snapshot.ready(side, cached.response, cached.expiresAt);
+			return snapshot;
+		}
+
+		if (rateLimitUntil > now)
+		{
+			requestPending = false;
+			snapshot = Snapshot.rateLimited(side, rateLimitUntil);
 			return snapshot;
 		}
 
 		snapshot = Snapshot.loading(side, Long.MAX_VALUE);
-		Cancelable newCall = requester.fetch(itemId, action,
-			result -> complete(requestSequence, key, itemId, action, side, result));
-		if (requestSequence == sequence && key.equals(currentKey) && snapshot.status == Status.LOADING)
-		{
-			activeCall = newCall;
-		}
+		requestPending = true;
+		requestNotBefore = Math.max(now + REQUEST_DEBOUNCE_MILLIS, nextRequestAt);
+		startPendingRequestIfReady(now);
 		return snapshot;
 	}
 
@@ -96,6 +125,11 @@ public final class GeRecommendationService
 		}
 		sequence++;
 		currentKey = null;
+		currentItemId = 0;
+		currentAction = null;
+		currentSide = null;
+		requestPending = false;
+		requestNotBefore = 0;
 		cancelActive();
 		snapshot = Snapshot.idle();
 	}
@@ -108,11 +142,44 @@ public final class GeRecommendationService
 	private synchronized void complete(long requestSequence, String key, int itemId, String action, String side,
 		ApiResult<RecommendationResponse> result)
 	{
+		long now = clock.getAsLong();
+		if (result != null && result.getKind() == ApiResult.Kind.RATE_LIMITED)
+		{
+			long retryAt = result.getRetryAfterMillis();
+			if (retryAt <= now)
+			{
+				retryAt = now + DEFAULT_RATE_LIMIT_BACKOFF_MILLIS;
+			}
+			rateLimitUntil = Math.max(rateLimitUntil, retryAt);
+		}
+
 		if (requestSequence != sequence || !key.equals(currentKey))
 		{
+			cacheStaleResult(key, itemId, action, result, now);
+			if (result != null && result.getKind() == ApiResult.Kind.RATE_LIMITED
+				&& requestPending && snapshot.status == Status.LOADING)
+			{
+				requestPending = false;
+				snapshot = Snapshot.rateLimited(currentSide, rateLimitUntil);
+			}
 			return;
 		}
 		activeCall = null;
+		requestPending = false;
+		if (result != null && result.getKind() == ApiResult.Kind.NOT_FOUND)
+		{
+			long expiresAt = now + NOT_FOUND_CACHE_TTL_MILLIS;
+			cache.put(key, CachedRecommendation.notFound(expiresAt));
+			snapshot = Snapshot.notFound(side, expiresAt);
+			return;
+		}
+		if (result != null && result.getKind() == ApiResult.Kind.RATE_LIMITED)
+		{
+			log.debug("GpPilot recommendation rate limited for item {} until {}", itemId, rateLimitUntil);
+			snapshot = Snapshot.rateLimited(side, rateLimitUntil);
+			return;
+		}
+
 		RecommendationResponse response = result == null || !result.isSuccess() ? null : result.getValue();
 		if (!isValidResponse(response, itemId, action))
 		{
@@ -126,12 +193,63 @@ public final class GeRecommendationService
 			{
 				log.debug("GpPilot returned a mismatched or invalid recommendation for item {}", itemId);
 			}
-			snapshot = Snapshot.unavailable(side, clock.getAsLong() + 15_000L);
+			snapshot = Snapshot.unavailable(side, now + 15_000L);
 			return;
 		}
-		long expiresAt = clock.getAsLong() + CACHE_TTL_MILLIS;
-		cache.put(key, new CachedRecommendation(response, expiresAt));
+		long expiresAt = now + CACHE_TTL_MILLIS;
+		cache.put(key, CachedRecommendation.ready(response, expiresAt));
 		snapshot = Snapshot.ready(side, response, expiresAt);
+	}
+
+	private void startPendingRequestIfReady(long now)
+	{
+		if (!requestPending || snapshot.status != Status.LOADING)
+		{
+			return;
+		}
+		if (rateLimitUntil > now)
+		{
+			requestPending = false;
+			snapshot = Snapshot.rateLimited(currentSide, rateLimitUntil);
+			return;
+		}
+		if (now < requestNotBefore || now < nextRequestAt)
+		{
+			return;
+		}
+
+		requestPending = false;
+		nextRequestAt = now + MIN_REQUEST_INTERVAL_MILLIS;
+		String key = currentKey;
+		int itemId = currentItemId;
+		String action = currentAction;
+		String side = currentSide;
+		long requestSequence = sequence;
+		Cancelable newCall = requester.fetch(itemId, action,
+			result -> complete(requestSequence, key, itemId, action, side, result));
+		if (requestSequence == sequence && key.equals(currentKey) && snapshot.status == Status.LOADING)
+		{
+			activeCall = newCall;
+		}
+	}
+
+	private void cacheStaleResult(String key, int itemId, String action,
+		ApiResult<RecommendationResponse> result, long now)
+	{
+		if (result == null)
+		{
+			return;
+		}
+		if (result.getKind() == ApiResult.Kind.NOT_FOUND)
+		{
+			cache.put(key, CachedRecommendation.notFound(now + NOT_FOUND_CACHE_TTL_MILLIS));
+			return;
+		}
+		RecommendationResponse response = result.isSuccess() ? result.getValue() : null;
+		if (isValidResponse(response, itemId, action))
+		{
+			cache.put(key, CachedRecommendation.ready(response, now + CACHE_TTL_MILLIS));
+		}
 	}
 
 	private static boolean isValidResponse(RecommendationResponse response, int itemId, String action)
@@ -170,7 +288,7 @@ public final class GeRecommendationService
 
 	enum Status
 	{
-		IDLE, LOADING, READY, UNAVAILABLE
+		IDLE, LOADING, READY, NOT_FOUND, RATE_LIMITED, UNAVAILABLE
 	}
 
 	static final class Snapshot
@@ -203,6 +321,16 @@ public final class GeRecommendationService
 			return new Snapshot(Status.UNAVAILABLE, side, null, retryAt);
 		}
 
+		private static Snapshot notFound(String side, long expiresAt)
+		{
+			return new Snapshot(Status.NOT_FOUND, side, null, expiresAt);
+		}
+
+		private static Snapshot rateLimited(String side, long retryAt)
+		{
+			return new Snapshot(Status.RATE_LIMITED, side, null, retryAt);
+		}
+
 		private static Snapshot ready(String side, RecommendationResponse response, long expiresAt)
 		{
 			return new Snapshot(Status.READY, side, response, expiresAt);
@@ -221,13 +349,25 @@ public final class GeRecommendationService
 
 	private static final class CachedRecommendation
 	{
+		private final Status status;
 		private final RecommendationResponse response;
 		private final long expiresAt;
 
-		private CachedRecommendation(RecommendationResponse response, long expiresAt)
+		private CachedRecommendation(Status status, RecommendationResponse response, long expiresAt)
 		{
+			this.status = status;
 			this.response = response;
 			this.expiresAt = expiresAt;
+		}
+
+		private static CachedRecommendation ready(RecommendationResponse response, long expiresAt)
+		{
+			return new CachedRecommendation(Status.READY, response, expiresAt);
+		}
+
+		private static CachedRecommendation notFound(long expiresAt)
+		{
+			return new CachedRecommendation(Status.NOT_FOUND, null, expiresAt);
 		}
 	}
 }

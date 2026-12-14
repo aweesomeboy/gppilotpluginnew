@@ -109,6 +109,15 @@ public class GpPilotRecommendationClientTest
 	}
 
 	@Test
+	public void classifiesUnknownItemsSeparatelyFromServerFailures()
+	{
+		responseCode.set(404);
+		ApiResult<RecommendationResponse> result = fetchAndWait();
+
+		assertEquals(ApiResult.Kind.NOT_FOUND, result.getKind());
+	}
+
+	@Test
 	public void rejectsUnknownSignalAndMalformedTimestamp()
 	{
 		responseJson = responseJson(4151, "buy", "guaranteed", "Guaranteed profit");
@@ -118,6 +127,19 @@ public class GpPilotRecommendationClientTest
 		responseJson = responseJson.replace("2026-12-14T20:00:00Z", "not-a-time");
 		ApiResult<RecommendationResponse> invalidTimestamp = fetchAndWait();
 		assertEquals(ApiResult.Kind.NETWORK_ERROR, invalidTimestamp.getKind());
+	}
+
+	@Test
+	public void enforcesTheContractRecommendationLengthLimit()
+	{
+		responseJson = responseJson(4151, "buy", "favorable", "a".repeat(240));
+		ApiResult<RecommendationResponse> atLimit = fetchAndWait();
+		assertTrue(atLimit.isSuccess());
+
+		responseJson = responseJson(4151, "buy", "favorable", "a".repeat(241));
+		ApiResult<RecommendationResponse> overLimit = fetchAndWait();
+		assertEquals(ApiResult.Kind.NETWORK_ERROR, overLimit.getKind());
+		assertTrue(overLimit.getError().getMessage().contains("240 characters"));
 	}
 
 	@Test

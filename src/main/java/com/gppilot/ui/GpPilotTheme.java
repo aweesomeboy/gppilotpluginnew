@@ -1,5 +1,6 @@
 package com.gppilot.ui;
 
+import com.gppilot.slots.SlotStatus;
 import java.awt.Color;
 import java.awt.Font;
 import net.runelite.client.ui.FontManager;
@@ -16,9 +17,9 @@ public final class GpPilotTheme
 	public static final Color LOGO_BOTTOM = new Color(184, 110, 0);
 	public static final Color TAB_HIGHLIGHT = new Color(255, 176, 0, 12);
 	public static final Color SHADOW = Color.BLACK;
-	public static final Color CHAT_PREFIX = Color.ORANGE;
-	public static final Color CHAT_PRIMARY = Color.WHITE;
-	public static final Color CHAT_SECONDARY = Color.GRAY;
+	public static final Color CHAT_PREFIX = Color.BLACK;
+	public static final Color CHAT_PRIMARY = Color.BLACK;
+	public static final Color CHAT_SECONDARY = Color.BLACK;
 	public static final Color BADGE_TEXT = Color.BLACK;
 	public static final Color HEADER_TOP = new Color(47, 47, 47);
 	public static final Color HEADER_BOTTOM = new Color(40, 40, 40);
@@ -92,5 +93,40 @@ public final class GpPilotTheme
 
 	public GpPilotTheme()
 	{
+	}
+
+	Color slotStatusColor(SlotStatus status)
+	{
+		if (status == null)
+		{
+			return SECONDARY;
+		}
+		switch (status.kind)
+		{
+			case OUTBID:
+			case UNDERCUT:
+				return LOSS;
+			case OVERPAYING:
+			case UNDERPRICED:
+				return WARNING;
+			case COMPLETE:
+				return INFO;
+			case CANCELLED:
+				return SECONDARY;
+			case COMPETITIVE:
+				return PROFIT;
+			default:
+				return SECONDARY;
+		}
+	}
+
+	Color slotOverlayColor(SlotStatus status, boolean isBuy)
+	{
+		if (status == null || status.kind == SlotStatus.Kind.UNKNOWN
+			|| status.kind == SlotStatus.Kind.LOW_ACTIVITY)
+		{
+			return isBuy ? PROFIT : SELL_TEXT;
+		}
+		return slotStatusColor(status);
 	}
 }

@@ -167,8 +167,7 @@ public final class SlotCard extends JPanel
 	{
 		JPanel row = new JPanel(new BorderLayout(4, 0));
 		row.setOpaque(false);
-		itemName.setFullText(display.price == null || display.price.name == null
-			? "Item " + display.offer.itemId : display.price.name);
+		itemName.setFullText(slotHeading(display.slot, itemName()));
 		itemName.setToolTipText(itemName.getText());
 		itemName.setFont(theme.titleFont);
 		itemName.setForeground(dimmed() ? theme.DISABLED : theme.PRIMARY);
@@ -226,6 +225,13 @@ public final class SlotCard extends JPanel
 	private JLabel marketRow()
 	{
 		PriceItem price = display.price;
+		if (price == null)
+		{
+			JLabel unavailable = new JLabel("Market price unavailable");
+			unavailable.setFont(theme.smallFont);
+			unavailable.setForeground(dimmed() ? theme.DISABLED : theme.SECONDARY);
+			return unavailable;
+		}
 		Long relevantMarket = price == null ? null : display.offer.isBuy
 			? price.instantSellPrice : price.instantBuyPrice;
 		Long tradeTime = price == null ? null : display.offer.isBuy
@@ -240,6 +246,29 @@ public final class SlotCard extends JPanel
 		market.setForeground(dimmed() ? theme.DISABLED : theme.SECONDARY);
 		market.setToolTipText(text);
 		return market;
+	}
+
+	private String itemName()
+	{
+		return resolveItemName(display.price, display.offer);
+	}
+
+	static String resolveItemName(PriceItem price, SlotSnapshot offer)
+	{
+		if (price != null && price.name != null && !price.name.trim().isEmpty())
+		{
+			return price.name;
+		}
+		if (offer.itemName != null && !offer.itemName.trim().isEmpty())
+		{
+			return offer.itemName;
+		}
+		return "Item " + offer.itemId;
+	}
+
+	static String slotHeading(int slot, String name)
+	{
+		return "Slot " + (slot + 1) + " · " + name;
 	}
 
 	private JLabel extraLine()
@@ -362,17 +391,7 @@ public final class SlotCard extends JPanel
 
 	private Color statusColor(SlotStatus status)
 	{
-		if (status == null) return theme.SECONDARY;
-		switch (status.kind)
-		{
-			case OUTBID:
-			case UNDERCUT: return theme.LOSS;
-			case OVERPAYING:
-			case UNDERPRICED: return theme.WARNING;
-			case COMPLETE: return theme.INFO;
-			case COMPETITIVE: return theme.PROFIT;
-			default: return theme.SECONDARY;
-		}
+		return theme.slotStatusColor(status);
 	}
 
 	private Color attentionColor(SlotStatus status)

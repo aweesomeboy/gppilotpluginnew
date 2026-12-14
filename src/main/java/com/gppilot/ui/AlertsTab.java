@@ -38,7 +38,7 @@ public final class AlertsTab extends JPanel
 		JLabel message = new JLabel("Alerts are off", JLabel.CENTER);
 		message.setFont(theme.titleFont);
 		message.setForeground(theme.SECONDARY);
-		JLabel description = new JLabel("Get a notification and chat message when a good flip appears.", JLabel.CENTER);
+		JLabel description = new JLabel("Get notifications when a good flip appears. Chat messages are optional.", JLabel.CENTER);
 		description.setFont(theme.bodyFont);
 		description.setForeground(theme.SECONDARY);
 		JPanel center = new JPanel(new BorderLayout(0, 8));

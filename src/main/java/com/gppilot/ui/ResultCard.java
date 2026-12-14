@@ -12,9 +12,9 @@ import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.GridLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
@@ -25,6 +25,7 @@ import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
@@ -230,18 +231,28 @@ public final class ResultCard extends JPanel
 		if (Boolean.FALSE.equals(membersValue())) meta.add(new Badge("F2P", theme.F2P_TEXT, theme.F2P_BG, theme));
 
 		details.removeAll();
-		JPanel rows = new JPanel(new GridLayout(0, 1, 0, 1));
+		JPanel rows = new JPanel();
 		rows.setOpaque(false);
+		rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
 		rows.add(heading);
 		rows.add(market);
 		rows.add(meta);
+		Dimension metaPreferred = meta.getPreferredSize();
+		int cardWidth = getWidth() > 0 ? getWidth() : GpPilotTheme.PANEL_WIDTH;
+		Insets cardInsets = getInsets();
+		int availableMetaWidth = cardWidth - cardInsets.left - cardInsets.right
+			- iconWell.getPreferredSize().width - 6;
+		meta.setPreferredSize(new Dimension(metaPreferred.width,
+			wrappedFlowHeight(meta, availableMetaWidth)));
 		details.add(rows, BorderLayout.NORTH);
 		if (alert && ((AlertItem) item).reason != null)
 		{
 			JPanel alertLine = new JPanel(new BorderLayout(4, 0));
 			alertLine.setOpaque(false);
-			JLabel reason = new JLabel("<html><i>" + escape(((AlertItem) item).reason) + "</i></html>");
-			reason.setFont(theme.smallFont);
+			EllipsisLabel reason = new EllipsisLabel();
+			reason.setFullText(((AlertItem) item).reason);
+			reason.setToolTipText(((AlertItem) item).reason);
+			reason.setFont(theme.smallFont.deriveFont(java.awt.Font.ITALIC));
 			reason.setForeground(theme.SECONDARY);
 			JLabel time = new JLabel(Format.relativeTime(receivedAt));
 			time.setFont(theme.smallFont);
@@ -254,10 +265,11 @@ public final class ResultCard extends JPanel
 		{
 			details.add(expandedDetails(), BorderLayout.SOUTH);
 		}
-		int height = theme.CARD_HEIGHT + (alert ? 16 : 0);
+		Insets padding = getInsets();
+		int height = Math.max(theme.CARD_HEIGHT + (alert ? 16 : 0),
+			details.getPreferredSize().height + padding.top + padding.bottom);
 		if (expanded)
 		{
-			Insets padding = getInsets();
 			height = Math.max(height, details.getPreferredSize().height + padding.top + padding.bottom);
 		}
 		setPreferredSize(new Dimension(0, height));
@@ -266,6 +278,38 @@ public final class ResultCard extends JPanel
 		installHandlers(this);
 		revalidate();
 		repaint();
+	}
+
+	private static int wrappedFlowHeight(JPanel panel, int availableWidth)
+	{
+		FlowLayout layout = (FlowLayout) panel.getLayout();
+		Insets insets = panel.getInsets();
+		int lineLimit = Math.max(1, availableWidth - insets.left - insets.right - 2 * layout.getHgap());
+		int lineWidth = 0;
+		int lineHeight = 0;
+		int height = insets.top + insets.bottom + 2 * layout.getVgap();
+		int lines = 0;
+		for (Component child : panel.getComponents())
+		{
+			if (!child.isVisible()) continue;
+			Dimension preferred = child.getPreferredSize();
+			int nextWidth = preferred.width + (lineWidth == 0 ? 0 : layout.getHgap());
+			if (lineWidth > 0 && lineWidth + nextWidth > lineLimit)
+			{
+				height += lineHeight + (lines == 0 ? 0 : layout.getVgap());
+				lines++;
+				lineWidth = 0;
+				lineHeight = 0;
+				nextWidth = preferred.width;
+			}
+			lineWidth += nextWidth;
+			lineHeight = Math.max(lineHeight, preferred.height);
+		}
+		if (lineHeight > 0)
+		{
+			height += lineHeight + (lines == 0 ? 0 : layout.getVgap());
+		}
+		return Math.max(panel.getPreferredSize().height, height);
 	}
 
 	private JPanel expandedDetails()
@@ -561,8 +605,6 @@ public final class ResultCard extends JPanel
 
 	private static int value(Integer value) { return value == null ? -1 : value; }
 	private static String safe(String value) { return value == null ? "Unknown item" : value; }
-	private static String escape(String text) { return safe(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
-
 	private void installHandlers(Component component)
 	{
 		component.removeMouseListener(interaction);

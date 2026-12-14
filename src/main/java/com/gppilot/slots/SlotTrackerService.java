@@ -36,12 +36,14 @@ import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.config.Notification;
+import net.runelite.client.game.ItemManager;
 import net.runelite.client.ui.ClientUI;
 
 public final class SlotTrackerService
 {
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SlotTrackerService.class);
 	private final Client client;
+	private final ItemManager itemManager;
 	private final GpPilotConfig config;
 	private final ScheduledExecutorService executor;
 	private final GpPilotClient api;
@@ -69,13 +71,15 @@ public final class SlotTrackerService
 	private volatile ScheduledFuture<?> pollSchedule;
 	private volatile ScheduledFuture<?> refreshSoon;
 	private volatile boolean stopped;
+	private volatile View publishedView;
 
-	public SlotTrackerService(Client client, GpPilotConfig config, ScheduledExecutorService executor,
+	public SlotTrackerService(Client client, ItemManager itemManager, GpPilotConfig config, ScheduledExecutorService executor,
 		GpPilotClient api, ConfigManager configManager, Gson gson, Notifier notifier,
 		ChatMessageManager chatMessageManager, ClientThread clientThread, ClientUI clientUI,
 		Supplier<Boolean> loggedIn, Consumer<View> onUpdate)
 	{
 		this.client = client;
+		this.itemManager = itemManager;
 		this.config = config;
 		this.executor = executor;
 		this.api = api;
@@ -134,7 +138,8 @@ public final class SlotTrackerService
 
 	public View getView()
 	{
-		return createView();
+		View current = publishedView;
+		return current == null ? createView() : current;
 	}
 
 	public void onLogin()
@@ -205,12 +210,14 @@ public final class SlotTrackerService
 			return;
 		}
 		SlotSnapshot previous = snapshots.get(slot);
-		SlotSnapshot next = new SlotSnapshot(slot, offer.getItemId(), offer.getPrice(),
+		net.runelite.api.ItemComposition itemComposition = itemManager.getItemComposition(offer.getItemId());
+		String itemName = itemComposition == null ? null : itemComposition.getName();
+		SlotSnapshot next = new SlotSnapshot(slot, offer.getItemId(), itemName, offer.getPrice(),
 			offer.getTotalQuantity(), offer.getQuantitySold(), offer.getSpent(), state, changedAt);
 		if (previous != null && previous.sameOffer(next))
 		{
-			next = new SlotSnapshot(slot, next.itemId, next.price, next.totalQuantity, next.quantitySold,
-				next.spent, next.state, previous.lastChangedMillis);
+			next = new SlotSnapshot(slot, next.itemId, next.itemName, next.price, next.totalQuantity,
+				next.quantitySold, next.spent, next.state, previous.lastChangedMillis);
 		}
 		else if (previous != null)
 		{
@@ -288,9 +295,12 @@ public final class SlotTrackerService
 		{
 			PriceItem price = prices.get(offer.itemId);
 			SlotReferenceStore.Reference reference = references.ensure(offer, price);
-			SlotStatus status = SlotEvaluator.evaluate(offer, price, missingIds, reference.referencePrice,
-				config.slotTolerancePercent(), config.slotStaleMinutes(), config.slotMoveThresholdPercent(),
-				config.slotMoveMinGp(), now);
+			SlotStatus status = failed && price == null
+				? new SlotStatus(SlotStatus.Kind.UNKNOWN, 0, null, reference.referencePrice, null, null,
+					"Price data unavailable")
+				: SlotEvaluator.evaluate(offer, price, missingIds, reference.referencePrice,
+					config.slotTolerancePercent(), config.slotStaleMinutes(), config.slotMoveThresholdPercent(),
+					config.slotMoveMinGp(), now);
 			current.put(offer.slot, status);
 		}
 		statuses.clear();
@@ -396,6 +406,7 @@ public final class SlotTrackerService
 	private void publish()
 	{
 		View view = createView();
+		publishedView = view;
 		SwingUtilities.invokeLater(() -> {
 			if (!stopped) onUpdate.accept(view);
 		});

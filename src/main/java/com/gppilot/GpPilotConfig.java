@@ -211,7 +211,7 @@ public interface GpPilotConfig extends Config
 	@ConfigItem(keyName = "desktopNotifications", name = "Desktop notifications", description = "Show RuneLite desktop notifications", section = DELIVERY)
 	default boolean desktopNotifications() { return true; }
 	@ConfigItem(keyName = "chatMessages", name = "Game chat messages", description = "Print alerts in the game chatbox", section = DELIVERY)
-	default boolean chatMessages() { return true; }
+	default boolean chatMessages() { return false; }
 	@ConfigItem(keyName = "onlyLoggedIn", name = "Only while logged in", description = "Skip polling while not logged in", section = DELIVERY)
 	default boolean onlyLoggedIn() { return true; }
 	@ConfigItem(keyName = "showUnseenBadge", name = "Show unseen badge", description = "Show a badge for unseen alerts", section = DELIVERY)

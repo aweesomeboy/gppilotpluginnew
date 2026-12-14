@@ -1,6 +1,7 @@
 package com.gppilot.ui;
 
 import com.gppilot.GpPilotPlugin;
+import com.gppilot.api.dto.PriceItem;
 import com.gppilot.slots.SlotTrackerService;
 import com.gppilot.slots.SlotTrackerService.SlotDisplay;
 import com.gppilot.slots.SlotTrackerService.View;
@@ -16,6 +17,8 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Point;
 import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.VarbitID;
+import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
@@ -40,6 +43,8 @@ public final class GeSlotHighlightOverlay extends Overlay
 	private boolean geOpen;
 	private SlotDisplay hoveredSlot;
 	private int lastHoveredSlotIndex = -1;
+	private int setupItemNameId = -1;
+	private String setupItemName;
 	private View currentView;
 	private List<SlotBounds> slotBounds = Collections.emptyList();
 
@@ -194,6 +199,44 @@ public final class GeSlotHighlightOverlay extends Overlay
 		return null;
 	}
 
+	SellSetupDisplay getSellSetupDisplay()
+	{
+		View view = slotTrackerService.getView();
+		Widget root = client.getWidget(InterfaceID.GeOffers.UNIVERSE);
+		Widget setup = client.getWidget(InterfaceID.GeOffers.SETUP);
+		if (!view.enabled || client.getGameState() != GameState.LOGGED_IN
+			|| root == null || root.isHidden() || setup == null || setup.isHidden()
+			|| client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE) != 1)
+		{
+			clearSetupSelection();
+			return null;
+		}
+
+		int itemId = client.getVarpValue(VarPlayerID.TRADINGPOST_SEARCH);
+		if (itemId <= 0)
+		{
+			clearSetupSelection();
+			return null;
+		}
+
+		slotTrackerService.setSetupItemId(itemId);
+		PriceItem price = slotTrackerService.getPrice(itemId);
+		if (setupItemNameId != itemId || price != null && price.name != null
+			&& !price.name.trim().isEmpty() && !price.name.equals(setupItemName))
+		{
+			setupItemNameId = itemId;
+			setupItemName = slotTrackerService.getItemName(itemId, price);
+		}
+		return new SellSetupDisplay(setupItemName, price);
+	}
+
+	private void clearSetupSelection()
+	{
+		slotTrackerService.setSetupItemId(-1);
+		setupItemNameId = -1;
+		setupItemName = null;
+	}
+
 	View getCurrentView()
 	{
 		refreshState();
@@ -247,6 +290,18 @@ public final class GeSlotHighlightOverlay extends Overlay
 		{
 			this.display = display;
 			this.bounds = new Rectangle(bounds);
+		}
+	}
+
+	static final class SellSetupDisplay
+	{
+		final String itemName;
+		final PriceItem price;
+
+		SellSetupDisplay(String itemName, PriceItem price)
+		{
+			this.itemName = itemName;
+			this.price = price;
 		}
 	}
 }

@@ -39,6 +39,31 @@ public class GeSlotInfoFormatterTest
 	}
 
 	@Test
+	public void formatsSellSetupMarketDetailsBeforeAnOfferExists()
+	{
+		GpPilotTheme theme = new GpPilotTheme();
+		PriceItem price = new PriceItem();
+		price.netProfit = 15L;
+		price.instantSellPrice = 100L;
+		price.instantBuyPrice = 125L;
+		price.geTax = 2L;
+		price.volume5m = 11L;
+		price.volume24h = 55L;
+
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.sellSetupRows(price,
+			980_000L, 60, 1_000_000L, false, theme);
+
+		assertEquals("Sell setup", value(rows, "Status"));
+		assertEquals("15 gp", value(rows, "Net"));
+		assertEquals("15.0%", value(rows, "ROI"));
+		assertEquals("100 gp", value(rows, "Buy"));
+		assertEquals("125 gp", value(rows, "Sell"));
+		assertEquals("11 / 55", value(rows, "Qty (5m / 24h)"));
+		assertEquals("123 gp", value(rows, "After tax"));
+		assertEquals("≈ 40s", value(rows, "Next refresh"));
+	}
+
+	@Test
 	public void leavesMarketMetricsUnavailableWhenPricesAreMissing()
 	{
 		GpPilotTheme theme = new GpPilotTheme();

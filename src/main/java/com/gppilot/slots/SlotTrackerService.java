@@ -68,6 +68,7 @@ public final class SlotTrackerService
 	private volatile long priceUpdatedAt;
 	private volatile long offlineAt;
 	private volatile long loginTick;
+	private volatile int setupItemId = -1;
 	private volatile ScheduledFuture<?> pollSchedule;
 	private volatile ScheduledFuture<?> refreshSoon;
 	private volatile boolean stopped;
@@ -145,6 +146,7 @@ public final class SlotTrackerService
 	public void onLogin()
 	{
 		loginTick = client.getTickCount();
+		setupItemId = -1;
 		online = true;
 		offlineAt = 0;
 		memberWorld = client.getWorldType().contains(WorldType.MEMBERS);
@@ -249,9 +251,40 @@ public final class SlotTrackerService
 		{
 			if (snapshot.isActive()) ids.add(snapshot.itemId);
 		}
+		if (setupItemId > 0) ids.add(setupItemId);
 		if (ids.isEmpty()) return;
 
 		api.fetchPrices(ids, this::handlePrices);
+	}
+
+	public void setSetupItemId(int itemId)
+	{
+		int nextItemId = itemId > 0 ? itemId : -1;
+		if (setupItemId == nextItemId)
+		{
+			return;
+		}
+		setupItemId = nextItemId;
+		if (nextItemId > 0)
+		{
+			pollSoon();
+		}
+	}
+
+	public PriceItem getPrice(int itemId)
+	{
+		return prices.get(itemId);
+	}
+
+	public String getItemName(int itemId, PriceItem price)
+	{
+		if (price != null && price.name != null && !price.name.trim().isEmpty())
+		{
+			return price.name;
+		}
+		net.runelite.api.ItemComposition composition = itemManager.getItemComposition(itemId);
+		return composition == null || composition.getName() == null
+			? "Item " + itemId : composition.getName();
 	}
 
 	private void handlePrices(ApiResult<PriceResponse> result)
@@ -452,6 +485,7 @@ public final class SlotTrackerService
 
 	private synchronized void cancelSchedules()
 	{
+		setupItemId = -1;
 		if (pollSchedule != null) pollSchedule.cancel(true);
 		if (refreshSoon != null) refreshSoon.cancel(true);
 		pollSchedule = null;

@@ -45,6 +45,31 @@ final class GeSlotInfoFormatter
 		return Collections.unmodifiableList(rows);
 	}
 
+	static List<Row> sellSetupRows(PriceItem price, long priceUpdatedAt, int refreshSeconds,
+		long nowMillis, boolean priceFailed, GpPilotTheme theme)
+	{
+		List<Row> rows = new ArrayList<>();
+		rows.add(new Row("Status", "Sell setup", theme.SELL_TEXT));
+
+		Long netProfit = price == null ? null : price.netProfit;
+		Long cost = price == null ? null : price.instantSellPrice;
+		Double roi = netProfit == null || cost == null || cost <= 0
+			? null : netProfit * 100.0 / cost;
+		rows.add(new Row("Net", Format.exactGp(netProfit), profitColor(netProfit, theme)));
+		rows.add(new Row("ROI", Format.percent(roi), profitColor(netProfit, theme)));
+
+		rows.add(new Row("Buy", Format.exactGp(price == null ? null : price.instantSellPrice), theme.BODY));
+		rows.add(new Row("Sell", Format.exactGp(price == null ? null : price.instantBuyPrice), theme.BODY));
+		rows.add(new Row("Qty (5m / 24h)", price == null ? "— / —"
+			: Format.exactNumber(price.volume5m) + " / " + Format.exactNumber(price.volume24h), theme.BODY));
+		Long afterTax = price == null || price.instantBuyPrice == null || price.geTax == null
+			? null : price.instantBuyPrice - price.geTax;
+		rows.add(new Row("After tax", Format.exactGp(afterTax), profitColor(afterTax, theme)));
+		rows.add(new Row("Next refresh", nextRefresh(priceUpdatedAt, refreshSeconds, nowMillis, priceFailed),
+			theme.SECONDARY));
+		return Collections.unmodifiableList(rows);
+	}
+
 	static long breakEvenSellPrice(long buyPrice)
 	{
 		if (buyPrice <= 0)

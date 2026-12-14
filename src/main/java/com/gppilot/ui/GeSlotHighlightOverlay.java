@@ -39,6 +39,7 @@ public final class GeSlotHighlightOverlay extends Overlay
 	private int cachedGameCycle = Integer.MIN_VALUE;
 	private boolean geOpen;
 	private SlotDisplay hoveredSlot;
+	private int lastHoveredSlotIndex = -1;
 	private View currentView;
 	private List<SlotBounds> slotBounds = Collections.emptyList();
 
@@ -105,6 +106,7 @@ public final class GeSlotHighlightOverlay extends Overlay
 		currentView = slotTrackerService.getView();
 		if (client.getGameState() != GameState.LOGGED_IN || !currentView.enabled)
 		{
+			lastHoveredSlotIndex = -1;
 			return;
 		}
 
@@ -112,11 +114,13 @@ public final class GeSlotHighlightOverlay extends Overlay
 		Widget frame = client.getWidget(InterfaceID.GeOffers.FRAME);
 		if (root == null || root.isHidden() || frame == null || frame.isHidden())
 		{
+			lastHoveredSlotIndex = -1;
 			return;
 		}
 		Rectangle frameBounds = frame.getBounds();
 		if (frameBounds == null || frameBounds.width <= 0 || frameBounds.height <= 0)
 		{
+			lastHoveredSlotIndex = -1;
 			return;
 		}
 
@@ -145,9 +149,14 @@ public final class GeSlotHighlightOverlay extends Overlay
 				continue;
 			}
 			visible.add(new SlotBounds(display, bounds));
-			if (mouse != null && display.offer != null && bounds.contains(mouse.getX(), mouse.getY()))
+			if (mouse != null && bounds.contains(mouse.getX(), mouse.getY()))
 			{
-				hoveredSlot = display;
+				lastHoveredSlotIndex = updatePinnedSlotIndex(
+					lastHoveredSlotIndex, display.slot, display.offer != null);
+				if (display.offer != null)
+				{
+					hoveredSlot = display;
+				}
 			}
 		}
 		slotBounds = Collections.unmodifiableList(visible);
@@ -162,7 +171,27 @@ public final class GeSlotHighlightOverlay extends Overlay
 	SlotDisplay getHoveredSlot()
 	{
 		refreshState();
-		return hoveredSlot;
+		if (hoveredSlot != null)
+		{
+			return hoveredSlot;
+		}
+		if (!geOpen || lastHoveredSlotIndex < 0 || currentView == null)
+		{
+			return null;
+		}
+		for (SlotDisplay display : currentView.slots)
+		{
+			if (display.slot == lastHoveredSlotIndex)
+			{
+				if (display.offer != null)
+				{
+					return display;
+				}
+				lastHoveredSlotIndex = -1;
+				break;
+			}
+		}
+		return null;
 	}
 
 	View getCurrentView()
@@ -198,6 +227,15 @@ public final class GeSlotHighlightOverlay extends Overlay
 			widgetBounds.width,
 			(int) Math.round(frameBounds.height * rowHeight));
 		return clipToGeWindow(rowBounds, frameBounds);
+	}
+
+	static int updatePinnedSlotIndex(int pinnedSlotIndex, int hoveredSlotIndex, boolean offerPresent)
+	{
+		if (hoveredSlotIndex < 0)
+		{
+			return pinnedSlotIndex;
+		}
+		return offerPresent ? hoveredSlotIndex : -1;
 	}
 
 	private static final class SlotBounds

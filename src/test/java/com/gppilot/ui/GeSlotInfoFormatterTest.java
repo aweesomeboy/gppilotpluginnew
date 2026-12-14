@@ -95,6 +95,14 @@ public class GeSlotInfoFormatterTest
 			GeSlotHighlightOverlay.slotBoundsInFrame(widget, frame, 8));
 	}
 
+	@Test
+	public void retainsHoveredOfferWhenPointerLeavesAndClearsOnEmptySlot()
+	{
+		assertEquals(3, GeSlotHighlightOverlay.updatePinnedSlotIndex(-1, 3, true));
+		assertEquals(3, GeSlotHighlightOverlay.updatePinnedSlotIndex(3, -1, false));
+		assertEquals(-1, GeSlotHighlightOverlay.updatePinnedSlotIndex(3, 5, false));
+	}
+
 	private static String value(List<GeSlotInfoFormatter.Row> rows, String label)
 	{
 		for (GeSlotInfoFormatter.Row row : rows)

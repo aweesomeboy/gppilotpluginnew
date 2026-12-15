@@ -1,9 +1,11 @@
 package com.gppilot;
 
+import java.awt.event.KeyEvent;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
+import net.runelite.client.config.Keybind;
 import net.runelite.client.config.Notification;
 import net.runelite.client.config.Range;
 import net.runelite.client.config.Units;
@@ -79,6 +81,9 @@ public interface GpPilotConfig extends Config
 
 	@ConfigItem(keyName = "slotShowBadge", name = "Show attention badge", description = "Show the count of slots that need attention", section = SLOTS)
 	default boolean slotShowBadge() { return true; }
+
+	@ConfigItem(keyName = "slotPriceHotkey", name = "GE price hotkey", description = "In the GE price prompt, fill the current market quote for the selected item", section = SLOTS)
+	default Keybind slotPriceHotkey() { return new Keybind(KeyEvent.VK_E, 0); }
 
 	@ConfigItem(keyName = "slotNotificationsEnabled", name = "Enable slot notifications", description = "Master switch for all GE slot notifications", section = SLOT_NOTIFICATIONS)
 	default boolean slotNotificationsEnabled() { return true; }

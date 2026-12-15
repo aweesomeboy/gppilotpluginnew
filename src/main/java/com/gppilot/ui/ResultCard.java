@@ -19,6 +19,8 @@ import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -26,12 +28,12 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
-import javax.swing.ImageIcon;
 import javax.swing.SwingUtilities;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.util.AsyncBufferedImage;
@@ -404,10 +406,11 @@ public final class ResultCard extends JPanel
 		JPopupMenu popup = new JPopupMenu();
 		addMenu(popup, "Open on GpPilot", () -> LinkBrowser.browse(GpPilotClient.resolveItemUrl(itemPath())));
 		addMenu(popup, "Open on OSRS Wiki", () -> LinkBrowser.browse("https://oldschool.runescape.wiki/w/Special:Lookup?type=item&id=" + itemId()));
-		addMenu(popup, "Copy item name", () -> {
-			java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
-				new java.awt.datatransfer.StringSelection(itemName()), null);
-		});
+		if (itemId() > 0)
+		{
+			addMenu(popup, "Search on Grand Exchange",
+				() -> LinkBrowser.browse(grandExchangeItemUrl(itemName(), itemId())));
+		}
 		if (onAlertFilter != null)
 		{
 			addMenu(popup, "Exclude from alerts", () -> onAlertFilter.accept(itemId(), false));
@@ -422,6 +425,13 @@ public final class ResultCard extends JPanel
 		JMenuItem item = new JMenuItem(title);
 		item.addActionListener(event -> action.run());
 		popup.add(item);
+	}
+
+	static String grandExchangeItemUrl(String name, int itemId)
+	{
+		String encodedName = URLEncoder.encode(name, StandardCharsets.UTF_8);
+		return "https://secure.runescape.com/m=itemdb_oldschool/" + encodedName
+			+ "/viewitem?obj=" + itemId;
 	}
 
 	private JPanel marketPanel()

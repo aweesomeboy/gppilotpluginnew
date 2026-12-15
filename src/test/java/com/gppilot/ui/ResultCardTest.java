@@ -27,6 +27,13 @@ public class ResultCardTest
 	}
 
 	@Test
+	public void grandExchangeItemUrlEncodesTheItemName()
+	{
+		assertEquals("https://secure.runescape.com/m=itemdb_oldschool/Dragon+scimitar/viewitem?obj=4587",
+			ResultCard.grandExchangeItemUrl("Dragon scimitar", 4587));
+	}
+
+	@Test
 	public void expandedFluxCardAllocatesEnoughHeightForAllDetails()
 	{
 		ResultCard card = new ResultCard(fluxItem(), GpPilotClient.Tab.FLUX, new GpPilotTheme(),

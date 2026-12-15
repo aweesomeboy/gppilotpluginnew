@@ -3,8 +3,9 @@ package com.gppilot;
 import com.gppilot.alerts.AlertService;
 import com.gppilot.api.GpPilotClient;
 import com.gppilot.slots.SlotTrackerService;
-import com.gppilot.ui.GeSlotHighlightOverlay;
+import com.gppilot.ui.GePriceInputListener;
 import com.gppilot.ui.GeRecommendationService;
+import com.gppilot.ui.GeSlotHighlightOverlay;
 import com.gppilot.ui.GeSlotInfoOverlay;
 import com.gppilot.ui.GpPilotPanel;
 import com.gppilot.ui.GpPilotTheme;
@@ -20,6 +21,7 @@ import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.events.ClientTick;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GrandExchangeOfferChanged;
 import net.runelite.client.Notifier;
@@ -29,6 +31,7 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.game.ItemManager;
+import net.runelite.client.input.KeyManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
@@ -51,6 +54,8 @@ public class GpPilotPlugin extends Plugin
 	private Client client;
 	@Inject
 	private ClientToolbar clientToolbar;
+	@Inject
+	private KeyManager keyManager;
 	@Inject
 	private OverlayManager overlayManager;
 	@Inject
@@ -82,6 +87,7 @@ public class GpPilotPlugin extends Plugin
 	private GeSlotHighlightOverlay geSlotHighlightOverlay;
 	private GeSlotInfoOverlay geSlotInfoOverlay;
 	private GeRecommendationService geRecommendationService;
+	private GePriceInputListener gePriceInputListener;
 	private volatile NavigationButton navigationButton;
 	private ScheduledFuture<?> panelRefresh;
 	private volatile boolean loggedIn;
@@ -117,6 +123,9 @@ public class GpPilotPlugin extends Plugin
 				if (!stopped && current != null) current.updateSlots(view);
 			});
 		slotTrackerService.start();
+		gePriceInputListener = new GePriceInputListener(client, clientThread, config,
+			slotTrackerService, notifier);
+		keyManager.registerKeyListener(gePriceInputListener);
 		GpPilotTheme overlayTheme = new GpPilotTheme();
 		geSlotHighlightOverlay = new GeSlotHighlightOverlay(this, client, slotTrackerService, overlayTheme);
 		geRecommendationService = new GeRecommendationService(api);
@@ -186,6 +195,11 @@ public class GpPilotPlugin extends Plugin
 			slotTrackerService.stop();
 			slotTrackerService = null;
 		}
+		if (gePriceInputListener != null)
+		{
+			keyManager.unregisterKeyListener(gePriceInputListener);
+			gePriceInputListener = null;
+		}
 		if (geRecommendationService != null)
 		{
 			geRecommendationService.close();
@@ -228,6 +242,15 @@ public class GpPilotPlugin extends Plugin
 	public void onGrandExchangeOfferChanged(GrandExchangeOfferChanged event)
 	{
 		if (slotTrackerService != null) slotTrackerService.onOfferChanged(event.getSlot(), event.getOffer());
+	}
+
+	@Subscribe
+	public void onClientTick(ClientTick event)
+	{
+		if (gePriceInputListener != null)
+		{
+			gePriceInputListener.updateInputState();
+		}
 	}
 
 	@Subscribe

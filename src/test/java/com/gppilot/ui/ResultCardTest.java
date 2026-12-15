@@ -10,6 +10,7 @@ import java.awt.Dimension;
 import java.awt.Insets;
 import java.awt.Point;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import org.junit.Test;
@@ -28,7 +29,7 @@ public class ResultCardTest
 	}
 
 	@Test
-	public void grandExchangeSearchUsesTheSelectedCardItem()
+	public void expandedGrandExchangeButtonSearchesTheSelectedCardItem()
 	{
 		FlipItem item = new FlipItem();
 		item.id = 4587;
@@ -36,8 +37,11 @@ public class ResultCardTest
 		AtomicReference<String> selectedItem = new AtomicReference<>();
 		ResultCard card = new ResultCard(item, GpPilotClient.Tab.FLIPS, new GpPilotTheme(),
 			null, null, 0, false, null, (id, name) -> selectedItem.set(id + ":" + name), ignored -> { });
+		card.setExpanded(true);
 
-		card.searchOnGrandExchange();
+		JButton search = findButton(card, "Search on Grand Exchange");
+		assertNotNull(search);
+		search.doClick();
 
 		assertEquals("4587:Dragon scimitar", selectedItem.get());
 	}
@@ -156,6 +160,23 @@ public class ResultCardTest
 			{
 				JLabel label = findLabel((Container) child, text);
 				if (label != null) return label;
+			}
+		}
+		return null;
+	}
+
+	private static JButton findButton(Container parent, String text)
+	{
+		for (Component child : parent.getComponents())
+		{
+			if (child instanceof JButton && text.equals(((JButton) child).getText()))
+			{
+				return (JButton) child;
+			}
+			if (child instanceof Container)
+			{
+				JButton button = findButton((Container) child, text);
+				if (button != null) return button;
 			}
 		}
 		return null;

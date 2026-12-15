@@ -340,13 +340,14 @@ public final class ResultCard extends JPanel
 		}
 		JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
 		buttons.setOpaque(false);
-		JButton open = new JButton("Open on GpPilot");
-		open.setFont(theme.smallFont);
-		open.addActionListener(event -> LinkBrowser.browse(GpPilotClient.resolveItemUrl(itemPath())));
+		JButton search = new JButton("Search on Grand Exchange");
+		search.setFont(theme.smallFont);
+		search.setEnabled(onSearchInGrandExchange != null && itemId() > 0);
+		search.addActionListener(event -> searchOnGrandExchange());
 		JButton wiki = new JButton("OSRS Wiki");
 		wiki.setFont(theme.smallFont);
 		wiki.addActionListener(event -> LinkBrowser.browse("https://oldschool.runescape.wiki/w/Special:Lookup?type=item&id=" + itemId()));
-		buttons.add(open);
+		buttons.add(search);
 		buttons.add(wiki);
 		panel.add(facts, BorderLayout.CENTER);
 		panel.add(buttons, BorderLayout.SOUTH);

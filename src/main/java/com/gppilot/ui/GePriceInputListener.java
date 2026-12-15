@@ -153,7 +153,7 @@ public final class GePriceInputListener implements KeyListener
 		if (latest == null || latest.itemId != selected.itemId || latest.offerType != selected.offerType
 			|| latest.inputType != selected.inputType
 			|| setup == null || setup.isHidden() || input == null || input.isHidden()
-			|| !chatboxPromptHas(input, selected.inputType.promptText)
+			|| !chatboxPromptHas(input, selected.inputType)
 			|| client.getVarpValue(VarPlayerID.TRADINGPOST_SEARCH) != selected.itemId
 			|| client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE) != selected.offerType)
 		{
@@ -172,25 +172,25 @@ public final class GePriceInputListener implements KeyListener
 		input.setText(value + "*");
 		client.setVarcStrValue(VarClientID.MESLAYERINPUT, value);
 		log.debug("Filled GE {} input for item {} from the latest market data",
-			selected.inputType.promptText, selected.itemId);
+			selected.inputType.name().toLowerCase(Locale.ROOT), selected.itemId);
 	}
 
 	private static InputType inputTypeFor(Widget input)
 	{
-		if (chatboxPromptHas(input, InputType.PRICE.promptText))
+		if (chatboxPromptHas(input, InputType.PRICE))
 		{
 			return InputType.PRICE;
 		}
-		return chatboxPromptHas(input, InputType.QUANTITY.promptText) ? InputType.QUANTITY : null;
+		return chatboxPromptHas(input, InputType.QUANTITY) ? InputType.QUANTITY : null;
 	}
 
-	private static boolean chatboxPromptHas(Widget input, String text)
+	private static boolean chatboxPromptHas(Widget input, InputType inputType)
 	{
 		Widget parent = input.getParent();
 		for (int depth = 0; depth < 2 && parent != null; depth++, parent = parent.getParent())
 		{
 			Set<Widget> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-			if (widgetTreeHasText(parent, text, 0, visited))
+			if (widgetTreeHasText(parent, inputType, 0, visited))
 			{
 				return true;
 			}
@@ -198,23 +198,22 @@ public final class GePriceInputListener implements KeyListener
 		return false;
 	}
 
-	private static boolean widgetTreeHasText(Widget widget, String needle, int depth, Set<Widget> visited)
+	private static boolean widgetTreeHasText(Widget widget, InputType inputType, int depth, Set<Widget> visited)
 	{
 		if (widget == null || widget.isHidden() || depth > 5 || !visited.add(widget))
 		{
 			return false;
 		}
-		String text = widget.getText();
-		if (text != null && text.toLowerCase(Locale.ROOT).contains(needle))
+		if (inputType.matchesPromptText(widget.getText()))
 		{
 			return true;
 		}
-		return childrenHaveText(widget.getDynamicChildren(), needle, depth, visited)
-			|| childrenHaveText(widget.getStaticChildren(), needle, depth, visited)
-			|| childrenHaveText(widget.getNestedChildren(), needle, depth, visited);
+		return childrenHaveText(widget.getDynamicChildren(), inputType, depth, visited)
+			|| childrenHaveText(widget.getStaticChildren(), inputType, depth, visited)
+			|| childrenHaveText(widget.getNestedChildren(), inputType, depth, visited);
 	}
 
-	private static boolean childrenHaveText(Widget[] children, String needle, int depth, Set<Widget> visited)
+	private static boolean childrenHaveText(Widget[] children, InputType inputType, int depth, Set<Widget> visited)
 	{
 		if (children == null)
 		{
@@ -222,7 +221,7 @@ public final class GePriceInputListener implements KeyListener
 		}
 		for (Widget child : children)
 		{
-			if (widgetTreeHasText(child, needle, depth + 1, visited))
+			if (widgetTreeHasText(child, inputType, depth + 1, visited))
 			{
 				return true;
 			}
@@ -230,16 +229,33 @@ public final class GePriceInputListener implements KeyListener
 		return false;
 	}
 
-	private enum InputType
+	enum InputType
 	{
 		PRICE("price"),
-		QUANTITY("quantity");
+		QUANTITY("quantity", "how many");
 
-		private final String promptText;
+		private final String[] promptTerms;
 
-		InputType(String promptText)
+		InputType(String... promptTerms)
 		{
-			this.promptText = promptText;
+			this.promptTerms = promptTerms;
+		}
+
+		boolean matchesPromptText(String text)
+		{
+			if (text == null)
+			{
+				return false;
+			}
+			String normalized = text.toLowerCase(Locale.ROOT);
+			for (String promptTerm : promptTerms)
+			{
+				if (normalized.contains(promptTerm))
+				{
+					return true;
+				}
+			}
+			return false;
 		}
 	}
 

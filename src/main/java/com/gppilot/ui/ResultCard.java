@@ -19,8 +19,6 @@ import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -52,6 +50,7 @@ public final class ResultCard extends JPanel
 	private final JPanel details = new JPanel(new BorderLayout(4, 4));
 	private final boolean alert;
 	private final BiConsumer<Integer, Boolean> onAlertFilter;
+	private final BiConsumer<Integer, String> onSearchInGrandExchange;
 	private final Consumer<ResultCard> onExpand;
 	private Object item;
 	private boolean expanded;
@@ -80,12 +79,19 @@ public final class ResultCard extends JPanel
 	public ResultCard(Object item, GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
 		long cash, boolean unseen, BiConsumer<Integer, Boolean> onAlertFilter, Consumer<ResultCard> onExpand)
 	{
-		this(item, tab, theme, itemManager, null, cash, unseen, onAlertFilter, onExpand);
+		this(item, tab, theme, itemManager, null, cash, unseen, onAlertFilter, null, onExpand);
 	}
 
 	public ResultCard(Object item, GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
 		ItemIconLoader iconLoader, long cash, boolean unseen, BiConsumer<Integer, Boolean> onAlertFilter,
 		Consumer<ResultCard> onExpand)
+	{
+		this(item, tab, theme, itemManager, iconLoader, cash, unseen, onAlertFilter, null, onExpand);
+	}
+
+	public ResultCard(Object item, GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
+		ItemIconLoader iconLoader, long cash, boolean unseen, BiConsumer<Integer, Boolean> onAlertFilter,
+		BiConsumer<Integer, String> onSearchInGrandExchange, Consumer<ResultCard> onExpand)
 	{
 		this.theme = theme;
 		this.itemManager = itemManager;
@@ -94,6 +100,7 @@ public final class ResultCard extends JPanel
 		this.item = item;
 		this.alert = item instanceof AlertItem;
 		this.onAlertFilter = onAlertFilter;
+		this.onSearchInGrandExchange = onSearchInGrandExchange;
 		this.onExpand = onExpand;
 		this.cash = cash;
 		this.unseen = unseen;
@@ -406,10 +413,9 @@ public final class ResultCard extends JPanel
 		JPopupMenu popup = new JPopupMenu();
 		addMenu(popup, "Open on GpPilot", () -> LinkBrowser.browse(GpPilotClient.resolveItemUrl(itemPath())));
 		addMenu(popup, "Open on OSRS Wiki", () -> LinkBrowser.browse("https://oldschool.runescape.wiki/w/Special:Lookup?type=item&id=" + itemId()));
-		if (itemId() > 0)
+		if (itemId() > 0 && onSearchInGrandExchange != null)
 		{
-			addMenu(popup, "Search on Grand Exchange",
-				() -> LinkBrowser.browse(grandExchangeItemUrl(itemName(), itemId())));
+			addMenu(popup, "Search on Grand Exchange", this::searchOnGrandExchange);
 		}
 		if (onAlertFilter != null)
 		{
@@ -427,11 +433,12 @@ public final class ResultCard extends JPanel
 		popup.add(item);
 	}
 
-	static String grandExchangeItemUrl(String name, int itemId)
+	void searchOnGrandExchange()
 	{
-		String encodedName = URLEncoder.encode(name, StandardCharsets.UTF_8);
-		return "https://secure.runescape.com/m=itemdb_oldschool/" + encodedName
-			+ "/viewitem?obj=" + itemId;
+		if (onSearchInGrandExchange != null && itemId() > 0)
+		{
+			onSearchInGrandExchange.accept(itemId(), itemName());
+		}
 	}
 
 	private JPanel marketPanel()

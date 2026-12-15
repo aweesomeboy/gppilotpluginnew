@@ -12,7 +12,7 @@ GpPilot is a desktop RuneLite side panel for informational Grand Exchange data:
 
 Market data comes from the RuneScape Wiki through the GpPilot public API at `https://gppilot.lovable.app`. Requests contain only selected filters and alert criteria. GpPilot does not transmit a player's RSN, account hash, bank, or location. Requests to the third-party API reveal the requester's IP address; auto-refresh, alert polling, and the slot tracker are opt-in.
 
-**Informational only. GpPilot never submits, buys, sells, or cancels an offer.** When GE slot tracking is enabled, the configurable GE price hotkey (default `E`) fills the current market quote in an already-open GE price prompt; you must review and confirm the offer yourself. Right-clicking a result opens that item's Jagex Grand Exchange price page in the browser. Volume represents observed trading and does not guarantee a fill. Flip `netProfit` already accounts for GE tax; the plugin does not subtract tax a second time. High alchemy has no GE tax.
+**Informational only. GpPilot never submits, buys, sells, or cancels an offer.** When GE slot tracking is enabled, the configurable GE price hotkey (default `E`) fills the current market quote in an already-open GE price prompt; you must review and confirm the offer yourself. Right-clicking a result queues it as a clickable suggestion for the next in-game GE item-search screen. Open a GE item search and click the GpPilot item row to select it; GpPilot does not trigger the selection or submit an offer. Volume represents observed trading and does not guarantee a fill. Flip `netProfit` already accounts for GE tax; the plugin does not subtract tax a second time. High alchemy has no GE tax.
 
 ## GE slot tracker
 

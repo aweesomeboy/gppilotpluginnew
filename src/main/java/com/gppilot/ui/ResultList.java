@@ -34,6 +34,7 @@ public final class ResultList extends JPanel
 	private final Map<Integer, ResultCard> cardById = new HashMap<>();
 	private final Set<String> unseenKeys = new HashSet<>();
 	private final BiConsumer<Integer, Boolean> onAlertFilter;
+	private final BiConsumer<Integer, String> onSearchInGrandExchange;
 	private Runnable loadMoreAction = () -> { };
 	private ResultCard expanded;
 	private long cash;
@@ -44,11 +45,18 @@ public final class ResultList extends JPanel
 	public ResultList(GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
 		BiConsumer<Integer, Boolean> onAlertFilter)
 	{
-		this(tab, theme, itemManager, null, onAlertFilter);
+		this(tab, theme, itemManager, null, onAlertFilter, null);
 	}
 
 	public ResultList(GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
 		ItemIconLoader iconLoader, BiConsumer<Integer, Boolean> onAlertFilter)
+	{
+		this(tab, theme, itemManager, iconLoader, onAlertFilter, null);
+	}
+
+	public ResultList(GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
+		ItemIconLoader iconLoader, BiConsumer<Integer, Boolean> onAlertFilter,
+		BiConsumer<Integer, String> onSearchInGrandExchange)
 	{
 		super(new BorderLayout());
 		this.tab = tab;
@@ -56,6 +64,7 @@ public final class ResultList extends JPanel
 		this.itemManager = itemManager;
 		this.iconLoader = iconLoader;
 		this.onAlertFilter = onAlertFilter;
+		this.onSearchInGrandExchange = onSearchInGrandExchange;
 		setOpaque(false);
 		cards.setLayout(new BoxLayout(cards, BoxLayout.Y_AXIS));
 		cards.setOpaque(false);
@@ -113,7 +122,7 @@ public final class ResultList extends JPanel
 				if (card == null)
 				{
 					card = new ResultCard(item, tab, theme, itemManager, iconLoader, cash, isUnseen(item),
-						onAlertFilter, this::toggleExpanded);
+						onAlertFilter, onSearchInGrandExchange, this::toggleExpanded);
 					cardById.put(id, card);
 				}
 				else

@@ -28,10 +28,18 @@ public final class AlertsTab extends JPanel
 	public AlertsTab(GpPilotTheme theme, ItemManager itemManager, ItemIconLoader iconLoader,
 		BiConsumer<Integer, Boolean> onAlertFilter, Runnable enableAlerts)
 	{
+		this(theme, itemManager, iconLoader, onAlertFilter, null, enableAlerts);
+	}
+
+	public AlertsTab(GpPilotTheme theme, ItemManager itemManager, ItemIconLoader iconLoader,
+		BiConsumer<Integer, Boolean> onAlertFilter, BiConsumer<Integer, String> onSearchInGrandExchange,
+		Runnable enableAlerts)
+	{
 		super(new BorderLayout());
 		this.theme = theme;
 		setOpaque(false);
-		results = new ResultList(GpPilotClient.Tab.ALERTS, theme, itemManager, iconLoader, onAlertFilter);
+		results = new ResultList(GpPilotClient.Tab.ALERTS, theme, itemManager, iconLoader, onAlertFilter,
+			onSearchInGrandExchange);
 		warning.setFont(theme.smallFont);
 		warning.setForeground(theme.WARNING);
 		warning.setVisible(false);

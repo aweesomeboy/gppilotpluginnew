@@ -9,6 +9,7 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Insets;
 import java.awt.Point;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import org.junit.Test;
@@ -27,10 +28,18 @@ public class ResultCardTest
 	}
 
 	@Test
-	public void grandExchangeItemUrlEncodesTheItemName()
+	public void grandExchangeSearchUsesTheSelectedCardItem()
 	{
-		assertEquals("https://secure.runescape.com/m=itemdb_oldschool/Dragon+scimitar/viewitem?obj=4587",
-			ResultCard.grandExchangeItemUrl("Dragon scimitar", 4587));
+		FlipItem item = new FlipItem();
+		item.id = 4587;
+		item.name = "Dragon scimitar";
+		AtomicReference<String> selectedItem = new AtomicReference<>();
+		ResultCard card = new ResultCard(item, GpPilotClient.Tab.FLIPS, new GpPilotTheme(),
+			null, null, 0, false, null, (id, name) -> selectedItem.set(id + ":" + name), ignored -> { });
+
+		card.searchOnGrandExchange();
+
+		assertEquals("4587:Dragon scimitar", selectedItem.get());
 	}
 
 	@Test

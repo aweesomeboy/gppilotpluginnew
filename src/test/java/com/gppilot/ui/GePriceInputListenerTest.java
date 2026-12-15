@@ -27,4 +27,24 @@ public class GePriceInputListenerTest
 		assertEquals(0L, GePriceInputListener.priceForSetup(quote, false));
 		assertEquals(0L, GePriceInputListener.priceForSetup(quote, true));
 	}
+
+	@Test
+	public void buyLimitFillsOnlyForBuyQuantityPrompts()
+	{
+		PriceItem quote = new PriceItem();
+		quote.buyLimit4h = 13_000L;
+
+		assertEquals(13_000L, GePriceInputListener.quantityForSetup(quote, false));
+		assertEquals(0L, GePriceInputListener.quantityForSetup(quote, true));
+	}
+
+	@Test
+	public void missingOrInvalidBuyLimitDoesNotFillQuantity()
+	{
+		PriceItem quote = new PriceItem();
+		quote.buyLimit4h = 0L;
+
+		assertEquals(0L, GePriceInputListener.quantityForSetup(null, false));
+		assertEquals(0L, GePriceInputListener.quantityForSetup(quote, false));
+	}
 }

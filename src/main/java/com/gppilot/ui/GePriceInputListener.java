@@ -29,7 +29,7 @@ public final class GePriceInputListener implements KeyListener
 	private final GpPilotConfig config;
 	private final SlotTrackerService slotTrackerService;
 	private final Notifier notifier;
-	private volatile PriceInputContext currentInput;
+	private volatile InputContext currentInput;
 	private volatile boolean consumeNextTyped;
 
 	public GePriceInputListener(Client client, ClientThread clientThread, GpPilotConfig config,
@@ -52,8 +52,14 @@ public final class GePriceInputListener implements KeyListener
 
 		Widget setup = client.getWidget(InterfaceID.GeOffers.SETUP);
 		Widget input = client.getWidget(InterfaceID.Chatbox.MES_TEXT2);
-		if (setup == null || setup.isHidden() || input == null || input.isHidden()
-			|| !chatboxPromptHas(input, "price"))
+		if (setup == null || setup.isHidden() || input == null || input.isHidden())
+		{
+			currentInput = null;
+			return;
+		}
+
+		InputType inputType = inputTypeFor(input);
+		if (inputType == null)
 		{
 			currentInput = null;
 			return;
@@ -67,16 +73,24 @@ public final class GePriceInputListener implements KeyListener
 			return;
 		}
 
+		if (inputType == InputType.QUANTITY && offerType != 0)
+		{
+			currentInput = null;
+			return;
+		}
+
 		slotTrackerService.setSetupItemId(itemId);
 		PriceItem quote = slotTrackerService.getPrice(itemId);
-		long price = priceForSetup(quote, offerType == 1);
-		currentInput = new PriceInputContext(itemId, offerType, price);
+		long value = inputType == InputType.PRICE
+			? priceForSetup(quote, offerType == 1)
+			: quantityForSetup(quote, offerType == 1);
+		currentInput = new InputContext(itemId, offerType, inputType, value);
 	}
 
 	@Override
 	public void keyPressed(KeyEvent event)
 	{
-		PriceInputContext selected = currentInput;
+		InputContext selected = currentInput;
 		Keybind hotkey = config.slotPriceHotkey();
 		if (selected == null || !config.slotTrackerEnabled() || hotkey == null || !hotkey.matches(event))
 		{
@@ -85,13 +99,15 @@ public final class GePriceInputListener implements KeyListener
 
 		consumeNextTyped = true;
 		event.consume();
-		if (selected.price <= 0)
+		if (selected.value <= 0)
 		{
-			notifier.notify("GpPilot: waiting for a market price for this item");
+			notifier.notify(selected.inputType == InputType.PRICE
+				? "GpPilot: waiting for a market price for this item"
+				: "GpPilot: waiting for the buy limit for this item");
 			return;
 		}
 
-		clientThread.invokeLater(() -> fillIfStillInPricePrompt(selected));
+		clientThread.invokeLater(() -> fillIfStillInPrompt(selected));
 	}
 
 	@Override
@@ -120,24 +136,52 @@ public final class GePriceInputListener implements KeyListener
 		return price == null || price <= 0 ? 0 : price;
 	}
 
-	private void fillIfStillInPricePrompt(PriceInputContext selected)
+	static long quantityForSetup(PriceItem quote, boolean isSell)
 	{
-		PriceInputContext latest = currentInput;
+		if (quote == null || isSell || quote.buyLimit4h == null || quote.buyLimit4h <= 0)
+		{
+			return 0;
+		}
+		return quote.buyLimit4h;
+	}
+
+	private void fillIfStillInPrompt(InputContext selected)
+	{
+		InputContext latest = currentInput;
 		Widget setup = client.getWidget(InterfaceID.GeOffers.SETUP);
 		Widget input = client.getWidget(InterfaceID.Chatbox.MES_TEXT2);
 		if (latest == null || latest.itemId != selected.itemId || latest.offerType != selected.offerType
+			|| latest.inputType != selected.inputType
 			|| setup == null || setup.isHidden() || input == null || input.isHidden()
-			|| !chatboxPromptHas(input, "price")
+			|| !chatboxPromptHas(input, selected.inputType.promptText)
 			|| client.getVarpValue(VarPlayerID.TRADINGPOST_SEARCH) != selected.itemId
 			|| client.getVarbitValue(VarbitID.GE_NEWOFFER_TYPE) != selected.offerType)
 		{
 			return;
 		}
 
-		String value = Long.toString(selected.price);
+		if (latest.value <= 0)
+		{
+			notifier.notify(selected.inputType == InputType.PRICE
+				? "GpPilot: waiting for a market price for this item"
+				: "GpPilot: waiting for the buy limit for this item");
+			return;
+		}
+
+		String value = Long.toString(latest.value);
 		input.setText(value + "*");
 		client.setVarcStrValue(VarClientID.MESLAYERINPUT, value);
-		log.debug("Filled GE price input for item {} from the latest market quote", selected.itemId);
+		log.debug("Filled GE {} input for item {} from the latest market data",
+			selected.inputType.promptText, selected.itemId);
+	}
+
+	private static InputType inputTypeFor(Widget input)
+	{
+		if (chatboxPromptHas(input, InputType.PRICE.promptText))
+		{
+			return InputType.PRICE;
+		}
+		return chatboxPromptHas(input, InputType.QUANTITY.promptText) ? InputType.QUANTITY : null;
 	}
 
 	private static boolean chatboxPromptHas(Widget input, String text)
@@ -186,17 +230,32 @@ public final class GePriceInputListener implements KeyListener
 		return false;
 	}
 
-	private static final class PriceInputContext
+	private enum InputType
+	{
+		PRICE("price"),
+		QUANTITY("quantity");
+
+		private final String promptText;
+
+		InputType(String promptText)
+		{
+			this.promptText = promptText;
+		}
+	}
+
+	private static final class InputContext
 	{
 		private final int itemId;
 		private final int offerType;
-		private final long price;
+		private final InputType inputType;
+		private final long value;
 
-		private PriceInputContext(int itemId, int offerType, long price)
+		private InputContext(int itemId, int offerType, InputType inputType, long value)
 		{
 			this.itemId = itemId;
 			this.offerType = offerType;
-			this.price = price;
+			this.inputType = inputType;
+			this.value = value;
 		}
 	}
 }

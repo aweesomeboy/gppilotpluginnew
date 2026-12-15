@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -52,6 +53,7 @@ public final class GpPilotPanel extends PluginPanel
 	private final GpPilotTheme theme;
 	private final ItemManager itemManager;
 	private final ItemIconLoader iconLoader;
+	private final BiConsumer<Integer, String> onSearchInGrandExchange;
 	private final HeaderBar header;
 	private final JPanel tabButtons = new JPanel(new GridLayout(1, 5, 0, 0));
 	private final JPanel tabPages = new JPanel(new CardLayout());
@@ -77,7 +79,8 @@ public final class GpPilotPanel extends PluginPanel
 
 	public GpPilotPanel(GpPilotClient api, GpPilotConfig config, ConfigManager configManager,
 		ItemManager itemManager, GpPilotTheme theme, java.util.concurrent.ScheduledExecutorService executor,
-		SlotTrackerService slotTrackerService, ItemIconLoader iconLoader)
+		SlotTrackerService slotTrackerService, ItemIconLoader iconLoader,
+		BiConsumer<Integer, String> onSearchInGrandExchange)
 	{
 		super(false);
 		this.api = api;
@@ -87,6 +90,7 @@ public final class GpPilotPanel extends PluginPanel
 		this.itemManager = itemManager;
 		this.theme = theme;
 		this.iconLoader = iconLoader;
+		this.onSearchInGrandExchange = onSearchInGrandExchange;
 		setLayout(new BorderLayout(0, 4));
 		setBackground(theme.PANEL);
 		setBorder(BorderFactory.createEmptyBorder(theme.PANEL_PADDING, theme.PANEL_PADDING,
@@ -113,6 +117,7 @@ public final class GpPilotPanel extends PluginPanel
 			states.put(tab, state);
 		}
 		alertsTab = new AlertsTab(theme, itemManager, iconLoader, this::updateAlertFilter,
+			onSearchInGrandExchange,
 			() -> configManager.setConfiguration("gppilot", "enableAlerts", true));
 		buildTabs();
 		buildPages();
@@ -324,7 +329,8 @@ public final class GpPilotPanel extends PluginPanel
 
 	private TabState createState(GpPilotClient.Tab tab, java.util.concurrent.ScheduledExecutorService executor)
 	{
-		TabState state = new TabState(tab, theme, itemManager, iconLoader, this::updateAlertFilter);
+		TabState state = new TabState(tab, theme, itemManager, iconLoader, this::updateAlertFilter,
+			onSearchInGrandExchange);
 		state.filters = new FilterBar(tab, config, theme, executor, manual -> {
 			state.offset = 0;
 			if (selected == tab) refreshCurrent(manual, false);
@@ -821,10 +827,12 @@ public final class GpPilotPanel extends PluginPanel
 		private List<String> errorDetails = Collections.emptyList();
 
 		private TabState(GpPilotClient.Tab tab, GpPilotTheme theme, ItemManager itemManager,
-			ItemIconLoader iconLoader, java.util.function.BiConsumer<Integer, Boolean> onAlertFilter)
+			ItemIconLoader iconLoader, BiConsumer<Integer, Boolean> onAlertFilter,
+			BiConsumer<Integer, String> onSearchInGrandExchange)
 		{
 			this.tab = tab;
-			this.results = new ResultList(tab, theme, itemManager, iconLoader, onAlertFilter);
+			this.results = new ResultList(tab, theme, itemManager, iconLoader, onAlertFilter,
+				onSearchInGrandExchange);
 			bannerSlot.setLayout(new javax.swing.BoxLayout(bannerSlot, javax.swing.BoxLayout.Y_AXIS));
 			bannerSlot.setOpaque(false);
 		}

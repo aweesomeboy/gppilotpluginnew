@@ -82,7 +82,7 @@ public interface GpPilotConfig extends Config
 	@ConfigItem(keyName = "slotShowBadge", name = "Show attention badge", description = "Show the count of slots that need attention", section = SLOTS)
 	default boolean slotShowBadge() { return true; }
 
-	@ConfigItem(keyName = "slotPriceHotkey", name = "GE price hotkey", description = "In the GE price prompt, fill the current market quote for the selected item", section = SLOTS)
+	@ConfigItem(keyName = "slotPriceHotkey", name = "GE entry hotkey", description = "In a GE price prompt, fill the current market quote; in a buy quantity prompt, fill the 4-hour buy limit", section = SLOTS)
 	default Keybind slotPriceHotkey() { return new Keybind(KeyEvent.VK_E, 0); }
 
 	@ConfigItem(keyName = "slotNotificationsEnabled", name = "Enable slot notifications", description = "Master switch for all GE slot notifications", section = SLOT_NOTIFICATIONS)

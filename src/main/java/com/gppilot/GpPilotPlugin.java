@@ -5,6 +5,7 @@ import com.gppilot.api.GpPilotClient;
 import com.gppilot.slots.SlotTrackerService;
 import com.gppilot.ui.GePriceInputListener;
 import com.gppilot.ui.GeRecommendationService;
+import com.gppilot.ui.GeSearchSuggestion;
 import com.gppilot.ui.GeSlotHighlightOverlay;
 import com.gppilot.ui.GeSlotInfoOverlay;
 import com.gppilot.ui.GpPilotPanel;
@@ -21,9 +22,11 @@ import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.VarClientInt;
 import net.runelite.api.events.ClientTick;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GrandExchangeOfferChanged;
+import net.runelite.api.events.VarClientIntChanged;
 import net.runelite.client.Notifier;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatMessageManager;
@@ -88,6 +91,7 @@ public class GpPilotPlugin extends Plugin
 	private GeSlotInfoOverlay geSlotInfoOverlay;
 	private GeRecommendationService geRecommendationService;
 	private GePriceInputListener gePriceInputListener;
+	private GeSearchSuggestion geSearchSuggestion;
 	private volatile NavigationButton navigationButton;
 	private ScheduledFuture<?> panelRefresh;
 	private volatile boolean loggedIn;
@@ -126,6 +130,7 @@ public class GpPilotPlugin extends Plugin
 		gePriceInputListener = new GePriceInputListener(client, clientThread, config,
 			slotTrackerService, notifier);
 		keyManager.registerKeyListener(gePriceInputListener);
+		geSearchSuggestion = new GeSearchSuggestion(client, clientThread, notifier);
 		GpPilotTheme overlayTheme = new GpPilotTheme();
 		geSlotHighlightOverlay = new GeSlotHighlightOverlay(this, client, slotTrackerService, overlayTheme);
 		geRecommendationService = new GeRecommendationService(api);
@@ -140,7 +145,8 @@ public class GpPilotPlugin extends Plugin
 				return;
 			}
 			GpPilotPanel createdPanel = new GpPilotPanel(api, config, configManager, itemManager,
-				new GpPilotTheme(), executor, slotTrackerService, itemIconLoader);
+				new GpPilotTheme(), executor, slotTrackerService, itemIconLoader,
+				this::selectItemForGeSearch);
 			NavigationButton button = NavigationButton.builder()
 				.tooltip("GpPilot")
 				.icon(loadIcon())
@@ -200,6 +206,11 @@ public class GpPilotPlugin extends Plugin
 			keyManager.unregisterKeyListener(gePriceInputListener);
 			gePriceInputListener = null;
 		}
+		if (geSearchSuggestion != null)
+		{
+			geSearchSuggestion.close();
+			geSearchSuggestion = null;
+		}
 		if (geRecommendationService != null)
 		{
 			geRecommendationService.close();
@@ -250,6 +261,28 @@ public class GpPilotPlugin extends Plugin
 		if (gePriceInputListener != null)
 		{
 			gePriceInputListener.updateInputState();
+		}
+		if (geSearchSuggestion != null)
+		{
+			geSearchSuggestion.onClientTick();
+		}
+	}
+
+	@Subscribe
+	public void onVarClientIntChanged(VarClientIntChanged event)
+	{
+		if (event.getIndex() == VarClientInt.INPUT_TYPE && geSearchSuggestion != null)
+		{
+			geSearchSuggestion.onInputTypeChanged(client.getVarcIntValue(VarClientInt.INPUT_TYPE));
+		}
+	}
+
+	private void selectItemForGeSearch(int itemId, String itemName)
+	{
+		GeSearchSuggestion suggestion = geSearchSuggestion;
+		if (suggestion != null)
+		{
+			suggestion.selectItem(itemId, itemName);
 		}
 	}
 

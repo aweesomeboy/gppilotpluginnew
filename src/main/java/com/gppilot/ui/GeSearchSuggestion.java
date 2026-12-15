@@ -52,9 +52,11 @@ public final class GeSearchSuggestion
 		}
 
 		selectedItem = new SuggestedItem(itemId, itemName);
+		log.debug("Queued GE search suggestion for item {} ({})", itemName, itemId);
 		clientThread.invokeLater(() ->
 		{
-			notifier.notify("GpPilot: Open a GE item search and click the GpPilot item row.");
+			notifier.notify("GpPilot: " + itemName
+				+ " is queued. Open GE item search and click the GpPilot item row.");
 			showSuggestionIfActive();
 		});
 	}
@@ -104,7 +106,6 @@ public final class GeSearchSuggestion
 	private void closeSearch()
 	{
 		searchOpen = false;
-		selectedItem = null;
 		restoreInjectedRow();
 	}
 
@@ -127,31 +128,42 @@ public final class GeSearchSuggestion
 		{
 			restoreInjectedRow();
 		}
-		if (injectedRow != null)
+		if (reusableCreatedRow != null && reusableCreatedRow.container != results)
 		{
-			updateRow(injectedRow, item);
-			return;
+			reusableCreatedRow = null;
 		}
 
-		if (reusableCreatedRow != null && reusableCreatedRow.container == results)
-		{
-			injectedRow = reusableCreatedRow;
-			reusableCreatedRow = null;
-			showRow(injectedRow);
-			updateRow(injectedRow, item);
-			return;
-		}
+		InjectedRow existingRow = injectedRow != null && injectedRow.container == results
+			? injectedRow : reusableCreatedRow != null && reusableCreatedRow.container == results
+				? reusableCreatedRow : null;
 
 		Widget existingLabel = results.getChild(LABEL_CHILD);
 		if (isSuggestionRow(existingLabel))
 		{
-			injectedRow = rowFromContainer(results, true, null);
+			injectedRow = rowFromContainer(results, existingRow == null || existingRow.created,
+				existingRow == null ? null : existingRow.previous);
 			if (injectedRow != null)
 			{
-				showRow(injectedRow);
+				reusableCreatedRow = null;
 				updateRow(injectedRow, item);
 				return;
 			}
+		}
+
+		if (injectedRow != null)
+		{
+			if (injectedRow.container != results)
+			{
+				restoreInjectedRow();
+			}
+			else
+			{
+				injectedRow = null;
+			}
+		}
+		if (reusableCreatedRow != null)
+		{
+			reusableCreatedRow = null;
 		}
 
 		if (previousSearchRowVisible())
@@ -317,15 +329,6 @@ public final class GeSearchSuggestion
 		row.label.setHidden(true);
 		row.name.setHidden(true);
 		row.icon.setHidden(true);
-		row.container.revalidate();
-	}
-
-	private static void showRow(InjectedRow row)
-	{
-		row.row.setHidden(false);
-		row.label.setHidden(false);
-		row.name.setHidden(false);
-		row.icon.setHidden(false);
 		row.container.revalidate();
 	}
 

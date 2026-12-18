@@ -27,6 +27,8 @@ import net.runelite.client.callback.ClientThread;
 public final class AlertService
 {
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AlertService.class);
+	private static final long DEFAULT_MIN_POLL_INTERVAL_MILLIS = 60_000L;
+	private static final int MANUAL_ASSIST_POLL_INTERVAL_SECONDS = 10;
 	private final GpPilotClient api;
 	private final GpPilotConfig config;
 	private final ScheduledExecutorService executor;
@@ -42,6 +44,8 @@ public final class AlertService
 	private ScheduledFuture<?> schedule;
 	private String warning;
 	private long lastCheckMillis;
+	private long retryAfterAt;
+	private boolean requestInFlight;
 
 	public AlertService(GpPilotClient api, GpPilotConfig config, ScheduledExecutorService executor,
 		Notifier notifier, ChatMessageManager chatMessageManager, ClientThread clientThread,
@@ -80,8 +84,10 @@ public final class AlertService
 			schedule = null;
 		}
 		api.cancel(GpPilotClient.Tab.ALERTS);
+		retryAfterAt = 0;
+		requestInFlight = false;
 		warning = null;
-		if (!config.enableAlerts())
+		if (!config.enableAlerts() && !config.manualAssistAutopilot())
 		{
 			return;
 		}
@@ -90,7 +96,7 @@ public final class AlertService
 			warning = "Select at least one alert type to enable polling.";
 			return;
 		}
-		long interval = Math.max(60, config.alertInterval() * 60L);
+		long interval = pollIntervalSeconds(config.manualAssistAutopilot(), config.alertInterval());
 		long initialDelay = firstCheck ? 10 : interval;
 		schedule = executor.scheduleAtFixedRate(this::checkAlerts, initialDelay, interval, TimeUnit.SECONDS);
 	}
@@ -104,6 +110,8 @@ public final class AlertService
 		}
 
 		api.cancel(GpPilotClient.Tab.ALERTS);
+		retryAfterAt = 0;
+		requestInFlight = false;
 		history.clear();
 		todayCount = 0;
 		today = LocalDate.now();
@@ -111,11 +119,25 @@ public final class AlertService
 
 	public void checkNow()
 	{
-		if (!config.enableAlerts() || !hasTypes())
+		if ((!config.enableAlerts() && !config.manualAssistAutopilot()) || !hasTypes())
 		{
 			return;
 		}
 		executor.execute(this::checkAlerts);
+	}
+
+	static long pollIntervalSeconds(boolean manualAssistAutopilot, int configuredMinutes)
+	{
+		return manualAssistAutopilot
+			? MANUAL_ASSIST_POLL_INTERVAL_SECONDS
+			: Math.max(60, configuredMinutes * 60L);
+	}
+
+	static long minimumCheckGapMillis(boolean manualAssistAutopilot)
+	{
+		return manualAssistAutopilot
+			? MANUAL_ASSIST_POLL_INTERVAL_SECONDS * 1000L
+			: DEFAULT_MIN_POLL_INTERVAL_MILLIS;
 	}
 
 	public synchronized String getWarning()
@@ -145,50 +167,92 @@ public final class AlertService
 		synchronized (this)
 		{
 			long now = System.currentTimeMillis();
-			if (now - lastCheckMillis < 60_000L)
+			if (requestInFlight || now < retryAfterAt
+				|| now - lastCheckMillis < minimumCheckGapMillis(config.manualAssistAutopilot()))
 			{
 				return;
 			}
 			lastCheckMillis = now;
+			requestInFlight = true;
 		}
 		if (config.onlyLoggedIn() && !loggedIn.get())
 		{
+			finishCheck();
 			return;
 		}
-		Map<String, Object> parameters = buildParameters();
-		api.fetchAlerts(parameters, result -> {
-			if (!result.isSuccess())
-			{
-				log.debug("GpPilot alert poll failed: {}", result.getKind());
-				return;
-			}
-			AlertResponse response = result.getValue();
-			List<AlertItem> fresh = deduplicator.takeNew(response == null ? null : response.items,
-				config.maxAlertsPerCheck(), config.alertCooldown() * 60_000L);
-			if (fresh.isEmpty())
-			{
-				return;
-			}
-			synchronized (this)
-			{
-				rollDay();
-				todayCount += fresh.size();
-				for (int i = fresh.size() - 1; i >= 0; i--)
+		try
+		{
+			Map<String, Object> parameters = buildParameters();
+			api.fetchAlerts(parameters, result -> {
+				if (result.isStaleCache())
 				{
-					AlertItem item = fresh.get(i);
-					history.add(0, item);
+					log.debug("GpPilot alert poll is refreshing an expired cache entry");
+					return;
 				}
-				while (history.size() > 50)
+
+				try
 				{
-					history.remove(history.size() - 1);
+					if (!result.isSuccess())
+					{
+						if (result.getKind() == ApiResult.Kind.RATE_LIMITED)
+						{
+							synchronized (this)
+							{
+								retryAfterAt = Math.max(System.currentTimeMillis()
+									+ minimumCheckGapMillis(config.manualAssistAutopilot()),
+									result.getRetryAfterMillis());
+							}
+						}
+						log.debug("GpPilot alert poll failed: {}", result.getKind());
+						return;
+					}
+					synchronized (this)
+					{
+						retryAfterAt = 0;
+					}
+					AlertResponse response = result.getValue();
+					List<AlertItem> fresh = deduplicator.takeNew(response == null ? null : response.items,
+						config.maxAlertsPerCheck(), config.alertCooldown() * 60_000L);
+					if (fresh.isEmpty())
+					{
+						return;
+					}
+					synchronized (this)
+					{
+						rollDay();
+						todayCount += fresh.size();
+						for (int i = fresh.size() - 1; i >= 0; i--)
+						{
+							AlertItem item = fresh.get(i);
+							history.add(0, item);
+						}
+						while (history.size() > 50)
+						{
+							history.remove(history.size() - 1);
+						}
+					}
+					for (AlertItem item : fresh)
+					{
+						deliver(item);
+					}
+					onAlerts.accept(fresh);
 				}
-			}
-			for (AlertItem item : fresh)
-			{
-				deliver(item);
-			}
-			onAlerts.accept(fresh);
-		});
+				finally
+				{
+					finishCheck();
+				}
+			});
+		}
+		catch (RuntimeException e)
+		{
+			finishCheck();
+			log.debug("GpPilot alert poll could not be started", e);
+		}
+	}
+
+	private synchronized void finishCheck()
+	{
+		requestInFlight = false;
 	}
 
 	private Map<String, Object> buildParameters()

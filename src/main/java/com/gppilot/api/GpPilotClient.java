@@ -49,6 +49,7 @@ public final class GpPilotClient
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GpPilotClient.class);
 	public static final String BASE_URL = "https://gppilot.lovable.app/api/public";
 	static final long CACHE_TTL_MILLIS = 60_000L;
+	static final long ALERT_CACHE_TTL_MILLIS = 5_000L;
 	static final int MAX_CACHE_ENTRIES = 50;
 	private static final int MAX_RECOMMENDATION_RESPONSE_BYTES = 4096;
 	private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
@@ -380,7 +381,7 @@ public final class GpPilotClient
 				if (flight == null)
 				{
 					Call call = client.newCall(new Request.Builder().url(url).get().build());
-					flight = new InFlight(key, call);
+					flight = new InFlight(key, call, cacheTtlMillis(endpoint));
 					inFlight.put(key, flight);
 					startCall = true;
 				}
@@ -463,6 +464,11 @@ public final class GpPilotClient
 		}
 	}
 
+	static long cacheTtlMillis(String endpoint)
+	{
+		return "alerts".equals(endpoint) ? ALERT_CACHE_TTL_MILLIS : CACHE_TTL_MILLIS;
+	}
+
 	public void cancelAll()
 	{
 		for (Tab tab : Tab.values())
@@ -507,7 +513,7 @@ public final class GpPilotClient
 				flight.subscribers.clear();
 				if (validJson)
 				{
-					responseCache.put(flight.key, new CachedResponse(json, clock.getAsLong() + CACHE_TTL_MILLIS));
+					responseCache.put(flight.key, new CachedResponse(json, clock.getAsLong() + flight.cacheTtlMillis));
 					while (responseCache.size() > MAX_CACHE_ENTRIES)
 					{
 						responseCache.remove(responseCache.keySet().iterator().next());
@@ -666,12 +672,14 @@ public final class GpPilotClient
 	{
 		private final String key;
 		private final Call call;
+		private final long cacheTtlMillis;
 		private final List<Subscriber<?>> subscribers = new ArrayList<>();
 
-		private InFlight(String key, Call call)
+		private InFlight(String key, Call call, long cacheTtlMillis)
 		{
 			this.key = key;
 			this.call = call;
+			this.cacheTtlMillis = cacheTtlMillis;
 		}
 	}
 

@@ -135,6 +135,10 @@ public interface GpPilotConfig extends Config
 		warning = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers")
 	default boolean enableAlerts() { return false; }
 
+	@ConfigItem(keyName = "manualAssistAutopilot", name = "Autopilot (manual assist)", description = "Poll alerts every 10 seconds and queue the top new recommendation as a GE search suggestion. You perform all GE actions.", section = ALERTS,
+		warning = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers")
+	default boolean manualAssistAutopilot() { return false; }
+
 	@Range(min = 1, max = 30)
 	@ConfigItem(keyName = "alertInterval", name = "Check every", description = "Minimum alert polling interval", section = ALERTS)
 	@Units("minutes")

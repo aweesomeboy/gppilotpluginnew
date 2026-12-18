@@ -1,7 +1,9 @@
 package com.gppilot.ui;
 
+import java.util.Arrays;
 import net.runelite.api.Client;
 import net.runelite.api.FontID;
+import net.runelite.api.ItemComposition;
 import net.runelite.api.VarClientInt;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarbitID;
@@ -12,6 +14,7 @@ import net.runelite.api.widgets.WidgetTextAlignment;
 import net.runelite.api.widgets.WidgetType;
 import net.runelite.client.Notifier;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.game.ItemManager;
 
 public final class GeSearchSuggestion
 {
@@ -32,33 +35,85 @@ public final class GeSearchSuggestion
 	private final Client client;
 	private final ClientThread clientThread;
 	private final Notifier notifier;
+	private final ItemManager itemManager;
 	private volatile SuggestedItem selectedItem;
 	private boolean searchOpen;
 	private InjectedRow injectedRow;
 	private InjectedRow reusableCreatedRow;
 
-	public GeSearchSuggestion(Client client, ClientThread clientThread, Notifier notifier)
+	public GeSearchSuggestion(Client client, ClientThread clientThread, Notifier notifier, ItemManager itemManager)
 	{
 		this.client = client;
 		this.clientThread = clientThread;
 		this.notifier = notifier;
+		this.itemManager = itemManager;
 	}
 
 	public void selectItem(int itemId, String itemName)
 	{
-		if (itemId <= 0 || itemName == null || itemName.trim().isEmpty())
-		{
-			return;
-		}
+		queueItem(itemId, itemName, true, true);
+	}
 
-		selectedItem = new SuggestedItem(itemId, itemName);
-		log.debug("Queued GE search suggestion for item {} ({})", itemName, itemId);
+	public void queueItemIfEmpty(int itemId, String itemName)
+	{
+		queueItem(itemId, itemName, false, false);
+	}
+
+	private void queueItem(int itemId, String itemName, boolean replace, boolean notify)
+	{
+		if (replace)
+		{
+			selectedItem = null;
+		}
 		clientThread.invokeLater(() ->
 		{
-			notifier.notify("GpPilot: " + itemName
-				+ " is queued. Open GE item search and click the GpPilot item row.");
+			if (!replace && selectedItem != null)
+			{
+				return;
+			}
+			if (itemId <= 0 || itemId >= client.getItemCount())
+			{
+				log.debug("Ignoring invalid GE search suggestion item ID {}", itemId);
+				return;
+			}
+
+			ItemComposition composition = itemManager.getItemComposition(itemId);
+			String validatedName = validateItemName(itemId, itemName, composition == null ? null : composition.getName(),
+				client.getItemCount());
+			if (validatedName == null || composition == null || !composition.isGeTradeable())
+			{
+				log.debug("Ignoring invalid GE search suggestion for item {} ({})", itemName, itemId);
+				return;
+			}
+
+			selectedItem = new SuggestedItem(itemId, validatedName);
+			log.debug("Queued GE search suggestion for item {} ({})", validatedName, itemId);
+			if (notify)
+			{
+				notifier.notify("GpPilot: " + validatedName
+					+ " is queued. Open GE item search and click the GpPilot item row.");
+			}
 			showSuggestionIfActive();
 		});
+	}
+
+	static String validateItemName(int itemId, String itemName, String canonicalName, int itemCount)
+	{
+		if (itemId <= 0 || itemId >= itemCount || itemName == null || canonicalName == null)
+		{
+			return null;
+		}
+
+		String requestedName = itemName.trim();
+		String normalizedCanonicalName = canonicalName.trim();
+		if (requestedName.isEmpty() || normalizedCanonicalName.isEmpty()
+			|| "Unknown item".equalsIgnoreCase(requestedName)
+			|| !requestedName.equalsIgnoreCase(normalizedCanonicalName))
+		{
+			return null;
+		}
+
+		return normalizedCanonicalName;
 	}
 
 	public void onInputTypeChanged(int inputType)
@@ -106,6 +161,7 @@ public final class GeSearchSuggestion
 	private void closeSearch()
 	{
 		searchOpen = false;
+		selectedItem = null;
 		restoreInjectedRow();
 	}
 
@@ -196,7 +252,9 @@ public final class GeSearchSuggestion
 
 		row.previous = new PreviousSearchRow(row.row.getName(), row.label.getText(),
 			row.label.getOriginalWidth(), row.label.getXTextAlignment(),
-			row.name.getText(), row.icon.getItemId());
+			row.name.getText(), row.icon.getItemId(), row.row.getActions(), row.row.getOnOpListener(),
+			row.row.getOnKeyListener(), row.row.hasListener(), row.row.isHidden(), row.label.isHidden(),
+			row.name.isHidden(), row.icon.isHidden());
 		updateRow(row, item);
 		return row;
 	}
@@ -310,12 +368,21 @@ public final class GeSearchSuggestion
 			row.name.setText(previous.itemName);
 			row.icon.setItemId(previous.itemId);
 			row.row.setName(previous.rowName);
-			if (previous.itemId > 0)
+			row.row.setOnOpListener(previous.onOpListener);
+			row.row.setOnKeyListener(previous.onKeyListener);
+			row.row.setHasListener(previous.hasListener);
+			row.row.clearActions();
+			if (previous.actions != null)
 			{
-				row.row.setOnOpListener(GE_SELECT_SCRIPT, previous.itemId, GE_SELECT_OP);
-				row.row.setOnKeyListener(GE_SELECT_SCRIPT, previous.itemId, GE_SELECT_KEY);
+				for (int i = 0; i < previous.actions.length; i++)
+				{
+					row.row.setAction(i, previous.actions[i]);
+				}
 			}
-			row.row.setAction(0, "Select");
+			row.row.setHidden(previous.rowHidden);
+			row.label.setHidden(previous.labelHidden);
+			row.name.setHidden(previous.nameHidden);
+			row.icon.setHidden(previous.iconHidden);
 			row.label.revalidate();
 			row.name.revalidate();
 			row.icon.revalidate();
@@ -384,9 +451,18 @@ public final class GeSearchSuggestion
 		private final int labelAlignment;
 		private final String itemName;
 		private final int itemId;
+		private final String[] actions;
+		private final Object[] onOpListener;
+		private final Object[] onKeyListener;
+		private final boolean hasListener;
+		private final boolean rowHidden;
+		private final boolean labelHidden;
+		private final boolean nameHidden;
+		private final boolean iconHidden;
 
 		private PreviousSearchRow(String rowName, String labelText, int labelWidth, int labelAlignment,
-			String itemName, int itemId)
+			String itemName, int itemId, String[] actions, Object[] onOpListener, Object[] onKeyListener,
+			boolean hasListener, boolean rowHidden, boolean labelHidden, boolean nameHidden, boolean iconHidden)
 		{
 			this.rowName = rowName;
 			this.labelText = labelText;
@@ -394,6 +470,14 @@ public final class GeSearchSuggestion
 			this.labelAlignment = labelAlignment;
 			this.itemName = itemName;
 			this.itemId = itemId;
+			this.actions = actions == null ? null : Arrays.copyOf(actions, actions.length);
+			this.onOpListener = onOpListener == null ? null : Arrays.copyOf(onOpListener, onOpListener.length);
+			this.onKeyListener = onKeyListener == null ? null : Arrays.copyOf(onKeyListener, onKeyListener.length);
+			this.hasListener = hasListener;
+			this.rowHidden = rowHidden;
+			this.labelHidden = labelHidden;
+			this.nameHidden = nameHidden;
+			this.iconHidden = iconHidden;
 		}
 	}
 }

@@ -112,6 +112,34 @@ public class GpPilotClientCacheTest
 	}
 
 	@Test
+	public void alertCacheExpiresBeforeTenSecondManualAssistPoll()
+	{
+		AtomicLong now = new AtomicLong(1_000L);
+		handler = exchange -> respond(exchange, 200, "{\"items\":[]}");
+		GpPilotClient client = client(now::get);
+
+		CountDownLatch first = new CountDownLatch(1);
+		client.fetchAlerts(params("types", "flip"), result -> {
+			assertTrue(result.isSuccess());
+			first.countDown();
+		});
+		await(first, 3);
+
+		now.addAndGet(GpPilotClient.ALERT_CACHE_TTL_MILLIS + 1);
+		CountDownLatch second = new CountDownLatch(1);
+		client.fetchAlerts(params("types", "flip"), result -> {
+			if (!result.isCached())
+			{
+				assertTrue(result.isSuccess());
+				second.countDown();
+			}
+		});
+		await(second, 3);
+
+		assertEquals(2, requestCount.get());
+	}
+
+	@Test
 	public void boundsSuccessfulResponseCacheToFiftyEntries()
 	{
 		GpPilotClient client = client(System::currentTimeMillis);

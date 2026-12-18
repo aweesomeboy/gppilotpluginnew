@@ -2,6 +2,7 @@ package com.gppilot;
 
 import com.gppilot.alerts.AlertService;
 import com.gppilot.api.GpPilotClient;
+import com.gppilot.api.dto.AlertItem;
 import com.gppilot.slots.SlotTrackerService;
 import com.gppilot.ui.GePriceInputListener;
 import com.gppilot.ui.GeRecommendationService;
@@ -118,6 +119,18 @@ public class GpPilotPlugin extends Plugin
 				{
 					current.updateAlerts(alertService.getHistory(), fresh, alertService.getTodayCount());
 				}
+				if (config.manualAssistAutopilot() && fresh != null && !fresh.isEmpty())
+				{
+					AlertItem topRecommendation = fresh.get(0);
+					if (topRecommendation.id != null && topRecommendation.name != null)
+					{
+						GeSearchSuggestion suggestion = geSearchSuggestion;
+						if (suggestion != null)
+						{
+							suggestion.queueItemIfEmpty(topRecommendation.id, topRecommendation.name);
+						}
+					}
+				}
 			}));
 		alertService.start();
 		slotTrackerService = new SlotTrackerService(client, itemManager, config, executor, api, configManager, gson,
@@ -130,7 +143,7 @@ public class GpPilotPlugin extends Plugin
 		gePriceInputListener = new GePriceInputListener(client, clientThread, config,
 			slotTrackerService, notifier);
 		keyManager.registerKeyListener(gePriceInputListener);
-		geSearchSuggestion = new GeSearchSuggestion(client, clientThread, notifier);
+		geSearchSuggestion = new GeSearchSuggestion(client, clientThread, notifier, itemManager);
 		GpPilotTheme overlayTheme = new GpPilotTheme();
 		geSlotHighlightOverlay = new GeSlotHighlightOverlay(this, client, slotTrackerService, overlayTheme);
 		geRecommendationService = new GeRecommendationService(api);

@@ -17,6 +17,7 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.event.HierarchyEvent;
+import java.awt.Insets;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -31,6 +32,7 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
@@ -73,6 +75,7 @@ public final class GpPilotPanel extends PluginPanel
 	private final SlotsTab slotsTab;
 	private final KpiStrip kpis;
 	private JLabel alertsSummary;
+	private JCheckBox manualAssistToggle;
 	private int alertsToday;
 	private Runnable alertRefresh = () -> { };
 	private GpPilotClient.Tab selected = GpPilotClient.Tab.FLIPS;
@@ -167,7 +170,11 @@ public final class GpPilotPanel extends PluginPanel
 		}
 		if (selected == GpPilotClient.Tab.ALERTS)
 		{
-			alertsTab.setEnabled(config.enableAlerts());
+			alertsTab.setEnabled(alertsEnabled());
+			if (manualAssistToggle != null)
+			{
+				manualAssistToggle.setSelected(config.manualAssistAutopilot());
+			}
 		}
 		else
 		{
@@ -304,7 +311,7 @@ public final class GpPilotPanel extends PluginPanel
 		alertsSummary.setForeground(theme.SECONDARY);
 		alertPage.add(alertsTab, BorderLayout.CENTER);
 		tabPages.add(alertPage, GpPilotClient.Tab.ALERTS.name());
-		alertsTab.setEnabled(config.enableAlerts());
+		alertsTab.setEnabled(alertsEnabled());
 	}
 
 	private JPanel buildFooter()
@@ -367,9 +374,24 @@ public final class GpPilotPanel extends PluginPanel
 			toolbarSlot.removeAll();
 			JPanel alertToolbar = new JPanel(new BorderLayout());
 			alertToolbar.setOpaque(false);
-			alertToolbar.add(alertsSummary, BorderLayout.WEST);
+			JPanel alertStatus = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 0));
+			alertStatus.setOpaque(false);
+			alertStatus.add(alertsSummary);
+			manualAssistToggle = new JCheckBox("Auto");
+			manualAssistToggle.setOpaque(false);
+			manualAssistToggle.setForeground(theme.ACCENT);
+			manualAssistToggle.setFont(theme.smallFont);
+			manualAssistToggle.setMargin(new Insets(0, 0, 0, 0));
+			manualAssistToggle.setSelected(config.manualAssistAutopilot());
+			manualAssistToggle.setToolTipText("Autopilot (manual assist): poll alerts every 10 seconds and queue the top new recommendation. You perform all GE actions.");
+			manualAssistToggle.getAccessibleContext().setAccessibleName("Autopilot (manual assist)");
+			manualAssistToggle.addActionListener(event -> configManager.setConfiguration("gppilot",
+				"manualAssistAutopilot", manualAssistToggle.isSelected()));
+			alertStatus.add(manualAssistToggle);
+			alertToolbar.add(alertStatus, BorderLayout.WEST);
 			JButton markRead = new JButton("Mark all read");
 			markRead.setFont(theme.smallFont);
+			markRead.setMargin(new Insets(0, 1, 0, 1));
 			markRead.setForeground(theme.ACCENT);
 			markRead.setContentAreaFilled(false);
 			markRead.setBorderPainted(false);
@@ -377,7 +399,7 @@ public final class GpPilotPanel extends PluginPanel
 			alertToolbar.add(markRead, BorderLayout.EAST);
 			toolbarSlot.add(alertToolbar, BorderLayout.CENTER);
 			clearUnseenAlerts();
-			alertsTab.setEnabled(config.enableAlerts());
+			alertsTab.setEnabled(alertsEnabled());
 		}
 		else if (tab == GpPilotClient.Tab.SLOTS)
 		{
@@ -412,6 +434,11 @@ public final class GpPilotPanel extends PluginPanel
 		toolbarSlot.revalidate();
 		toolbarSlot.repaint();
 		updateKpis();
+	}
+
+	private boolean alertsEnabled()
+	{
+		return config.enableAlerts() || config.manualAssistAutopilot();
 	}
 
 	private void refreshCurrent(boolean manual, boolean append)

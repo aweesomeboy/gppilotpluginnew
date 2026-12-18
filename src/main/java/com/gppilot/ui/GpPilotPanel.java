@@ -187,10 +187,6 @@ public final class GpPilotPanel extends PluginPanel
 			{
 				manualAssistToggle.setSelected(config.manualAssistAutopilot());
 			}
-			if (queueControlRow != null)
-			{
-				queueControlRow.setVisible(config.manualAssistAutopilot());
-			}
 		}
 		else
 		{
@@ -289,7 +285,6 @@ public final class GpPilotPanel extends PluginPanel
 		pinQueuedItem.setEnabled(state != null && state.size > 0);
 		pinQueuedItem.setSelected(state != null && state.pinned);
 		pauseQueue.setSelected(state != null && state.paused);
-		queueControlRow.setVisible(config.manualAssistAutopilot());
 		queueControlRow.revalidate();
 		queueControlRow.repaint();
 	}
@@ -448,7 +443,6 @@ public final class GpPilotPanel extends PluginPanel
 			manualAssistToggle.setToolTipText("Autopilot (manual assist): poll alerts every 10 seconds and queue the top new recommendation. You perform all GE actions.");
 			manualAssistToggle.getAccessibleContext().setAccessibleName("Autopilot (manual assist)");
 			manualAssistToggle.addActionListener(event -> {
-				queueControlRow.setVisible(manualAssistToggle.isSelected());
 				configManager.setConfiguration("gppilot", "manualAssistAutopilot", manualAssistToggle.isSelected());
 			});
 			alertStatus.add(manualAssistToggle);
@@ -491,7 +485,6 @@ public final class GpPilotPanel extends PluginPanel
 			queueActions.add(pinQueuedItem);
 			queueActions.add(pauseQueue);
 			queueControlRow.add(queueActions, BorderLayout.EAST);
-			queueControlRow.setVisible(config.manualAssistAutopilot());
 			alertToolbar.add(queueControlRow);
 			toolbarSlot.add(alertToolbar, BorderLayout.CENTER);
 			clearUnseenAlerts();

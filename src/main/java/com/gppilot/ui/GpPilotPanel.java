@@ -21,9 +21,12 @@ import java.awt.Insets;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +53,16 @@ public final class GpPilotPanel extends PluginPanel
 	private static final int PAGE_SIZE = 50;
 	private static final long FRESHNESS_MILLIS = 60_000L;
 	private static final String[] TAB_NAMES = {"Flips", "Alch", "Flux", "Slots", "Alerts"};
+	private static final List<String> HERB_SEARCH_TERMS = Arrays.asList("guam", "marrentill", "tarromin",
+		"harralander", "ranarr", "toadflax", "irit", "avantoe", "kwuarm", "snapdragon", "cadantine",
+		"lantadyme", "dwarf weed", "torstol", "huasca");
+	private static final Set<String> HERB_ITEM_NAMES = new HashSet<>(Arrays.asList(
+		"guam leaf", "grimy guam leaf", "marrentill", "grimy marrentill", "tarromin", "grimy tarromin",
+		"harralander", "grimy harralander", "ranarr weed", "grimy ranarr weed", "toadflax", "grimy toadflax",
+		"irit leaf", "grimy irit leaf",
+		"avantoe", "grimy avantoe", "kwuarm", "grimy kwuarm", "snapdragon", "grimy snapdragon",
+		"cadantine", "grimy cadantine", "lantadyme", "grimy lantadyme", "dwarf weed", "grimy dwarf weed",
+		"torstol", "grimy torstol", "huasca", "grimy huasca"));
 
 	private final GpPilotClient api;
 	private final SlotTrackerService slotTrackerService;
@@ -549,7 +562,9 @@ public final class GpPilotPanel extends PluginPanel
 		String endpoint = endpoint(tab);
 		Map<String, Object> parameters = state.filters.parameters();
 		parameters.put("limit", PAGE_SIZE);
-		String filterKey = api.buildUrl(endpoint, parameters).toString();
+		boolean herbCategoryQuery = tab == GpPilotClient.Tab.FLIPS && state.filters.isHerbCategoryQuery();
+		String filterKey = api.buildUrl(endpoint, parameters).toString()
+			+ (herbCategoryQuery ? "|herb-category" : "");
 		boolean queryChanged = !append && !Objects.equals(state.filterKey, filterKey);
 		if (queryChanged)
 		{
@@ -595,8 +610,18 @@ public final class GpPilotPanel extends PluginPanel
 		switch (selected)
 		{
 			case FLIPS:
-				api.fetchPage(GpPilotClient.Tab.FLIPS, "flips", parameters, FlipItem.class,
-					result -> handleResult(state, append, filterKey, requestGeneration, result));
+				if (herbCategoryQuery)
+				{
+					long pageOffset = append ? state.offset + PAGE_SIZE : 0;
+					api.fetchPageBatch(GpPilotClient.Tab.FLIPS, "flips", herbQueryVariants(parameters),
+						FlipItem.class, result -> handleResult(state, append, filterKey, requestGeneration,
+							mergeHerbPages(result, parameters, pageOffset)));
+				}
+				else
+				{
+					api.fetchPage(GpPilotClient.Tab.FLIPS, "flips", parameters, FlipItem.class,
+						result -> handleResult(state, append, filterKey, requestGeneration, result));
+				}
 				break;
 			case ALCH:
 				api.fetchPage(GpPilotClient.Tab.ALCH, "alch", parameters, AlchItem.class,
@@ -609,6 +634,142 @@ public final class GpPilotPanel extends PluginPanel
 			default:
 				break;
 		}
+	}
+
+	static List<Map<String, ?>> herbQueryVariants(Map<String, Object> parameters)
+	{
+		List<Map<String, ?>> variants = new ArrayList<>();
+		for (String term : HERB_SEARCH_TERMS)
+		{
+			Map<String, Object> query = new LinkedHashMap<>(parameters);
+			query.put("q", term);
+			query.put("limit", 100);
+			query.remove("offset");
+			variants.add(query);
+		}
+		return variants;
+	}
+
+	static ApiResult<PageResponse<FlipItem>> mergeHerbPages(
+		ApiResult<List<PageResponse<FlipItem>>> result, Map<String, Object> parameters, long offset)
+	{
+		if (!result.isSuccess())
+		{
+			switch (result.getKind())
+			{
+				case BAD_REQUEST: return ApiResult.badRequest(result.getDetails());
+				case NOT_FOUND: return ApiResult.notFound();
+				case RATE_LIMITED: return ApiResult.rateLimited(result.getRetryAfterMillis());
+				case UNAVAILABLE: return ApiResult.unavailable();
+				default: return ApiResult.networkError(result.getError());
+			}
+		}
+
+		Map<String, FlipItem> itemsByKey = new LinkedHashMap<>();
+		String source = null;
+		String priceUpdatedAt = null;
+		long newestPriceUpdate = 0;
+		PageResponse.Assumptions assumptions = null;
+		Object filters = null;
+		for (PageResponse<FlipItem> page : result.getValue())
+		{
+			if (page == null) continue;
+			if (source == null) source = page.source;
+			if (assumptions == null) assumptions = page.assumptions;
+			if (filters == null) filters = page.filters;
+			long updatedAt = parseTime(page.priceUpdatedAt);
+			if (updatedAt > newestPriceUpdate)
+			{
+				newestPriceUpdate = updatedAt;
+				priceUpdatedAt = page.priceUpdatedAt;
+			}
+			if (page.items == null) continue;
+			for (FlipItem item : page.items)
+			{
+				if (item == null || item.name == null
+					|| !HERB_ITEM_NAMES.contains(item.name.toLowerCase(java.util.Locale.ROOT)))
+				{
+					continue;
+				}
+				String key = item.id == null
+					? item.name.toLowerCase(java.util.Locale.ROOT) : item.id.toString();
+				itemsByKey.putIfAbsent(key, item);
+			}
+		}
+
+		List<FlipItem> items = new ArrayList<>(itemsByKey.values());
+		String sort = String.valueOf(parameters.getOrDefault("sort", "potential"));
+		boolean descending = !"asc".equals(parameters.get("direction"));
+		items.sort((left, right) -> compareHerbItems(left, right, sort, descending));
+
+		int from = (int) Math.min(Math.max(0, offset), items.size());
+		int to = Math.min(from + PAGE_SIZE, items.size());
+		PageResponse<FlipItem> merged = new PageResponse<>();
+		merged.source = source;
+		merged.priceUpdatedAt = priceUpdatedAt;
+		merged.filters = filters;
+		merged.assumptions = assumptions;
+		merged.total = items.size();
+		merged.offset = from;
+		merged.limit = PAGE_SIZE;
+		merged.count = to - from;
+		merged.items = new ArrayList<>(items.subList(from, to));
+		return result.isCached()
+			? ApiResult.cached(merged, result.isStaleCache()) : ApiResult.success(merged);
+	}
+
+	private static int compareHerbItems(FlipItem left, FlipItem right, String sort, boolean descending)
+	{
+		int comparison;
+		switch (sort)
+		{
+			case "name":
+				comparison = compareNullable(left.name, right.name, String.CASE_INSENSITIVE_ORDER, descending);
+				break;
+			case "profit":
+				comparison = compareNullable(left.netProfit, right.netProfit, Comparator.naturalOrder(), descending);
+				break;
+			case "roi":
+				comparison = compareNullable(left.roiPercent, right.roiPercent, Comparator.naturalOrder(), descending);
+				break;
+			case "volume":
+				comparison = compareNullable(left.volume24h, right.volume24h, Comparator.naturalOrder(), descending);
+				break;
+			case "low":
+				comparison = compareNullable(left.buyPrice, right.buyPrice, Comparator.naturalOrder(), descending);
+				break;
+			case "limit":
+				comparison = compareNullable(left.profitPerLimit, right.profitPerLimit, Comparator.naturalOrder(), descending);
+				break;
+			case "confidence":
+				comparison = compareNullable(left.confidence, right.confidence, Comparator.naturalOrder(), descending);
+				break;
+			case "momentum":
+				comparison = compareNullable(left.momentumPercent, right.momentumPercent,
+					Comparator.naturalOrder(), descending);
+				break;
+			case "volumeSpike":
+				comparison = compareNullable(left.volumeSpike, right.volumeSpike, Comparator.naturalOrder(), descending);
+				break;
+			case "fluxChange":
+				comparison = compareNullable(left.priceChangePercent, right.priceChangePercent,
+					Comparator.naturalOrder(), descending);
+				break;
+			default:
+				Long leftPotential = left.budgetedProfit != null ? left.budgetedProfit : left.profitPerLimit;
+				Long rightPotential = right.budgetedProfit != null ? right.budgetedProfit : right.profitPerLimit;
+				comparison = compareNullable(leftPotential, rightPotential, Comparator.naturalOrder(), descending);
+		}
+		return comparison != 0 ? comparison
+			: compareNullable(left.name, right.name, String.CASE_INSENSITIVE_ORDER, false);
+	}
+
+	private static <T> int compareNullable(T left, T right, Comparator<? super T> comparator, boolean descending)
+	{
+		if (left == null) return right == null ? 0 : 1;
+		if (right == null) return -1;
+		int comparison = comparator.compare(left, right);
+		return descending ? -comparison : comparison;
 	}
 
 	private <T> void handleResult(TabState state, boolean append, String filterKey, long requestGeneration,

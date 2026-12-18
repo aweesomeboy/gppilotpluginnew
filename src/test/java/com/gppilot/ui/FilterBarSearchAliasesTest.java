@@ -15,6 +15,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 public class FilterBarSearchAliasesTest
 {
@@ -51,6 +52,7 @@ public class FilterBarSearchAliasesTest
 					listener.focusGained(focus);
 				}
 				search.setText("herb");
+				assertTrue(bar[0].isHerbCategoryQuery());
 
 				parameters[0] = bar[0].parameters();
 			});

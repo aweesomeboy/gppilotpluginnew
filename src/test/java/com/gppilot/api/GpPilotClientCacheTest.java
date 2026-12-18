@@ -19,6 +19,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import okhttp3.OkHttpClient;
@@ -177,6 +178,118 @@ public class GpPilotClientCacheTest
 		allowResponse.countDown();
 		await(callbacks, 5);
 		assertEquals(1, requestCount.get());
+	}
+
+	@Test
+	public void fetchesAndCachesPageBatchVariants()
+	{
+		handler = exchange -> {
+			String query = URI.create(exchange.getRequestURI().toString()).getQuery();
+			if (query.contains("q=guam"))
+			{
+				respond(exchange, 200, pageJson(1, "Guam leaf"));
+			}
+			else
+			{
+				respond(exchange, 200, pageJson(2, "Ranarr weed"));
+			}
+		};
+		GpPilotClient client = client(System::currentTimeMillis);
+		List<Map<String, ?>> variants = new ArrayList<>();
+		variants.add(params("q", "guam", "limit", 100));
+		variants.add(params("q", "ranarr", "limit", 100));
+		CountDownLatch response = new CountDownLatch(1);
+		client.fetchPageBatch(GpPilotClient.Tab.FLIPS, "flips", variants, FlipItem.class, result -> {
+			assertTrue(result.getError() == null);
+			assertTrue(result.isSuccess());
+			assertEquals(2, result.getValue().size());
+			assertEquals("Guam leaf", result.getValue().get(0).items.get(0).name);
+			assertEquals("Ranarr weed", result.getValue().get(1).items.get(0).name);
+			response.countDown();
+		});
+
+		await(response, 5);
+		assertEquals(2, requestCount.get());
+
+		CountDownLatch cached = new CountDownLatch(1);
+		client.fetchPageBatch(GpPilotClient.Tab.FLIPS, "flips", variants, FlipItem.class, result -> {
+			assertTrue(result.isSuccess());
+			assertTrue(result.isCached());
+			cached.countDown();
+		});
+		await(cached, 1);
+		assertEquals(2, requestCount.get());
+	}
+
+	@Test
+	public void cancelsPageBatchWhenTabQueryChanges() throws IOException
+	{
+		CountDownLatch slowRequests = new CountDownLatch(2);
+		CountDownLatch allowSlowResponses = new CountDownLatch(1);
+		CountDownLatch slowResponsesFinished = new CountDownLatch(2);
+		handler = exchange -> {
+			String query = URI.create(exchange.getRequestURI().toString()).getQuery();
+			if (query.contains("q=fast"))
+			{
+				respond(exchange, 200, pageJson(3, "fast"));
+				return;
+			}
+			slowRequests.countDown();
+			try
+			{
+				await(allowSlowResponses, 3);
+				respond(exchange, 200, pageJson(1, "slow"));
+			}
+			finally
+			{
+				slowResponsesFinished.countDown();
+			}
+		};
+		GpPilotClient client = client(System::currentTimeMillis);
+		List<Map<String, ?>> variants = new ArrayList<>();
+		variants.add(params("q", "guam", "limit", 100));
+		variants.add(params("q", "ranarr", "limit", 100));
+		AtomicBoolean batchDelivered = new AtomicBoolean();
+		client.fetchPageBatch(GpPilotClient.Tab.FLIPS, "flips", variants, FlipItem.class,
+			ignored -> batchDelivered.set(true));
+
+		await(slowRequests, 5);
+		CountDownLatch fastResponse = new CountDownLatch(1);
+		client.fetchPage(GpPilotClient.Tab.FLIPS, "flips", params("q", "fast"), FlipItem.class,
+			result -> fastResponse.countDown());
+		await(fastResponse, 5);
+		allowSlowResponses.countDown();
+		await(slowResponsesFinished, 5);
+
+		assertFalse(batchDelivered.get());
+	}
+
+	@Test
+	public void reportsBatchRateLimitInsteadOfReturningPartialPages()
+	{
+		handler = exchange -> {
+			String query = URI.create(exchange.getRequestURI().toString()).getQuery();
+			if (query.contains("q=ranarr"))
+			{
+				exchange.getResponseHeaders().add("Retry-After", "30");
+				respond(exchange, 429, "{}");
+			}
+			else
+			{
+				respond(exchange, 200, pageJson(1, "Guam leaf"));
+			}
+		};
+		GpPilotClient client = client(System::currentTimeMillis);
+		List<Map<String, ?>> variants = new ArrayList<>();
+		variants.add(params("q", "guam", "limit", 100));
+		variants.add(params("q", "ranarr", "limit", 100));
+		CountDownLatch response = new CountDownLatch(1);
+		client.fetchPageBatch(GpPilotClient.Tab.FLIPS, "flips", variants, FlipItem.class, result -> {
+			assertEquals(ApiResult.Kind.RATE_LIMITED, result.getKind());
+			response.countDown();
+		});
+
+		await(response, 5);
 	}
 
 	@Test

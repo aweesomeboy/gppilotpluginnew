@@ -131,6 +131,12 @@ public final class FilterBar extends JPanel
 		return params;
 	}
 
+	boolean isHerbCategoryQuery()
+	{
+		String query = search.getText().trim();
+		return !searchPlaceholder && ("herb".equalsIgnoreCase(query) || "herbs".equalsIgnoreCase(query));
+	}
+
 	public void reset()
 	{
 		adjustingFilters = true;

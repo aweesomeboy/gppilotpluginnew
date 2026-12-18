@@ -37,7 +37,28 @@ public class GeSlotInfoFormatterTest
 		assertEquals("102 gp", value(rows, "BE sell"));
 		assertEquals("Not tracked", value(rows, "Cost basis"));
 		assertEquals("11 / 55", value(rows, "Liquidity (5m / 24h)"));
+		assertEquals("≈ 3h 4m", value(rows, "Volume-only ETA"));
 		assertEquals("≈ 40s", value(rows, "Next refresh"));
+	}
+
+	@Test
+	public void estimatesRemainingFillTimeFromDailyVolume()
+	{
+		SlotSnapshot offer = new SlotSnapshot(0, 100, 100, 50, 10, 1_000,
+			SlotSnapshot.OfferState.BUYING, 0);
+		PriceItem price = new PriceItem();
+		price.volume24h = 1_000L;
+
+		assertEquals("≈ 58m", GeSlotInfoFormatter.volumeOnlyEta(offer, price));
+	}
+
+	@Test
+	public void marksVolumeEstimateUnavailableWithoutDailyVolume()
+	{
+		SlotSnapshot offer = new SlotSnapshot(0, 100, 100, 50, 10, 1_000,
+			SlotSnapshot.OfferState.BUYING, 0);
+
+		assertEquals("Unavailable", GeSlotInfoFormatter.volumeOnlyEta(offer, null));
 	}
 
 	@Test

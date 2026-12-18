@@ -1,6 +1,10 @@
 package com.gppilot.ui;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.runelite.api.Client;
 import net.runelite.api.FontID;
 import net.runelite.api.ItemComposition;
@@ -36,65 +40,187 @@ public final class GeSearchSuggestion
 	private final ClientThread clientThread;
 	private final Notifier notifier;
 	private final ItemManager itemManager;
+	private final Supplier<Set<Integer>> activeOfferIds;
+	private final ManualAssistQueue manualAssistQueue = new ManualAssistQueue();
 	private volatile SuggestedItem selectedItem;
+	private volatile boolean selectedItemFromQueue;
+	private volatile Consumer<ManualAssistQueue.State> queueStateListener = ignored -> { };
 	private boolean searchOpen;
 	private InjectedRow injectedRow;
 	private InjectedRow reusableCreatedRow;
 
-	public GeSearchSuggestion(Client client, ClientThread clientThread, Notifier notifier, ItemManager itemManager)
+	public GeSearchSuggestion(Client client, ClientThread clientThread, Notifier notifier, ItemManager itemManager,
+		Supplier<Set<Integer>> activeOfferIds)
 	{
 		this.client = client;
 		this.clientThread = clientThread;
 		this.notifier = notifier;
 		this.itemManager = itemManager;
+		this.activeOfferIds = activeOfferIds;
 	}
 
 	public void selectItem(int itemId, String itemName)
 	{
-		queueItem(itemId, itemName, true, true);
-	}
-
-	public void queueItemIfEmpty(int itemId, String itemName)
-	{
-		queueItem(itemId, itemName, false, false);
-	}
-
-	private void queueItem(int itemId, String itemName, boolean replace, boolean notify)
-	{
-		if (replace)
-		{
-			selectedItem = null;
-		}
+		selectedItem = null;
+		selectedItemFromQueue = false;
 		clientThread.invokeLater(() ->
 		{
-			if (!replace && selectedItem != null)
+			SuggestedItem item = validatedItem(itemId, itemName);
+			if (item == null)
 			{
-				return;
-			}
-			if (itemId <= 0 || itemId >= client.getItemCount())
-			{
-				log.debug("Ignoring invalid GE search suggestion item ID {}", itemId);
 				return;
 			}
 
-			ItemComposition composition = itemManager.getItemComposition(itemId);
-			String validatedName = validateItemName(itemId, itemName, composition == null ? null : composition.getName(),
-				client.getItemCount());
-			if (validatedName == null || composition == null || !composition.isGeTradeable())
-			{
-				log.debug("Ignoring invalid GE search suggestion for item {} ({})", itemName, itemId);
-				return;
-			}
-
-			selectedItem = new SuggestedItem(itemId, validatedName);
-			log.debug("Queued GE search suggestion for item {} ({})", validatedName, itemId);
-			if (notify)
-			{
-				notifier.notify("GpPilot: " + validatedName
-					+ " is queued. Open GE item search and click the GpPilot item row.");
-			}
+			manualAssistQueue.removeItem(itemId);
+			selectedItem = item;
+			selectedItemFromQueue = false;
+			publishQueueState();
+			log.debug("Queued GE search suggestion for item {} ({})", item.itemName, item.itemId);
+			notifier.notify("GpPilot: " + item.itemName
+				+ " is queued. Open GE item search and click the GpPilot item row.");
 			showSuggestionIfActive();
 		});
+	}
+
+	public void queueRecommendation(int itemId, String itemName, Double score)
+	{
+		clientThread.invokeLater(() ->
+		{
+			SuggestedItem item = validatedItem(itemId, itemName);
+			if (item == null || !manualAssistQueue.enqueue(item.itemId, item.itemName, score, getActiveOfferIds()))
+			{
+				return;
+			}
+
+			updateQueuedSuggestion();
+			publishQueueState();
+			showSuggestionIfActive();
+		});
+	}
+
+	private SuggestedItem validatedItem(int itemId, String itemName)
+	{
+		if (itemId <= 0 || itemId >= client.getItemCount())
+		{
+			log.debug("Ignoring invalid GE search suggestion item ID {}", itemId);
+			return null;
+		}
+
+		ItemComposition composition = itemManager.getItemComposition(itemId);
+		String validatedName = validateItemName(itemId, itemName, composition == null ? null : composition.getName(),
+			client.getItemCount());
+		if (validatedName == null || composition == null || !composition.isGeTradeable())
+		{
+			log.debug("Ignoring invalid GE search suggestion for item {} ({})", itemName, itemId);
+			return null;
+		}
+
+		return new SuggestedItem(itemId, validatedName);
+	}
+
+	public void setQueueStateListener(Consumer<ManualAssistQueue.State> listener)
+	{
+		queueStateListener = listener == null ? ignored -> { } : listener;
+		publishQueueState();
+	}
+
+	public ManualAssistQueue.State getQueueState()
+	{
+		return manualAssistQueue.getState();
+	}
+
+	public void skipQueuedItem()
+	{
+		clientThread.invokeLater(() ->
+		{
+			ManualAssistQueue.State before = manualAssistQueue.getState();
+			manualAssistQueue.skipCurrent();
+			if (selectedItemFromQueue && before.current != null
+				&& selectedItem != null && selectedItem.itemId == before.current.itemId)
+			{
+				selectedItem = null;
+				selectedItemFromQueue = false;
+			}
+			updateQueuedSuggestion();
+			publishQueueState();
+			showSuggestionIfActive();
+		});
+	}
+
+	public void toggleQueuedItemPin()
+	{
+		clientThread.invokeLater(() ->
+		{
+			manualAssistQueue.togglePinned();
+			publishQueueState();
+		});
+	}
+
+	public void setQueuePaused(boolean paused)
+	{
+		clientThread.invokeLater(() ->
+		{
+			manualAssistQueue.setPaused(paused);
+			publishQueueState();
+		});
+	}
+
+	public void removeQueuedItems(Set<Integer> activeItemIds)
+	{
+		Set<Integer> activeIds = activeItemIds == null ? Collections.emptySet() : activeItemIds;
+		clientThread.invokeLater(() ->
+		{
+			if (manualAssistQueue.removeActiveItems(activeIds))
+			{
+				updateQueuedSuggestion();
+				publishQueueState();
+				showSuggestionIfActive();
+			}
+		});
+	}
+
+	public void clearQueuedRecommendations()
+	{
+		clientThread.invokeLater(() ->
+		{
+			manualAssistQueue.clear();
+			if (selectedItemFromQueue)
+			{
+				selectedItem = null;
+				selectedItemFromQueue = false;
+				if (searchOpen)
+				{
+					restoreInjectedRow();
+				}
+			}
+			publishQueueState();
+		});
+	}
+
+	private void updateQueuedSuggestion()
+	{
+		ManualAssistQueue.State state = manualAssistQueue.getState();
+		if (selectedItemFromQueue || selectedItem == null)
+		{
+			selectedItem = state.current == null ? null
+				: new SuggestedItem(state.current.itemId, state.current.itemName);
+			selectedItemFromQueue = state.current != null;
+			if (selectedItem == null && searchOpen)
+			{
+				restoreInjectedRow();
+			}
+		}
+	}
+
+	private Set<Integer> getActiveOfferIds()
+	{
+		Set<Integer> activeIds = activeOfferIds == null ? null : activeOfferIds.get();
+		return activeIds == null ? Collections.emptySet() : activeIds;
+	}
+
+	private void publishQueueState()
+	{
+		queueStateListener.accept(manualAssistQueue.getState());
 	}
 
 	static String validateItemName(int itemId, String itemName, String canonicalName, int itemCount)
@@ -146,6 +272,7 @@ public final class GeSearchSuggestion
 	public void close()
 	{
 		selectedItem = null;
+		selectedItemFromQueue = false;
 		clientThread.invokeLater(() ->
 		{
 			searchOpen = false;
@@ -155,18 +282,37 @@ public final class GeSearchSuggestion
 				hideRow(reusableCreatedRow);
 				reusableCreatedRow = null;
 			}
+			manualAssistQueue.clear();
+			publishQueueState();
 		});
 	}
 
 	private void closeSearch()
 	{
 		searchOpen = false;
+		if (selectedItemFromQueue && selectedItem != null
+			&& client.getVarpValue(VarPlayerID.GE_LAST_SEARCHED) == selectedItem.itemId)
+		{
+			manualAssistQueue.consumeCurrent(selectedItem.itemId);
+			publishQueueState();
+		}
 		selectedItem = null;
+		selectedItemFromQueue = false;
 		restoreInjectedRow();
 	}
 
 	private void showSuggestionIfActive()
 	{
+		Set<Integer> activeIds = getActiveOfferIds();
+		if (manualAssistQueue.removeActiveItems(activeIds))
+		{
+			updateQueuedSuggestion();
+			publishQueueState();
+		}
+		if (selectedItem == null)
+		{
+			updateQueuedSuggestion();
+		}
 		SuggestedItem item = selectedItem;
 		if (!searchOpen || item == null
 			|| client.getVarcIntValue(VarClientInt.INPUT_TYPE) != INPUT_TYPE_GE_ITEM_SEARCH)

@@ -30,11 +30,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
+import javax.swing.AbstractButton;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.game.ItemManager;
@@ -76,8 +79,17 @@ public final class GpPilotPanel extends PluginPanel
 	private final KpiStrip kpis;
 	private JLabel alertsSummary;
 	private JCheckBox manualAssistToggle;
+	private JPanel queueControlRow;
+	private JLabel queueSummary;
+	private JButton skipQueuedItem;
+	private JToggleButton pinQueuedItem;
+	private JToggleButton pauseQueue;
+	private ManualAssistQueue.State manualAssistQueueState;
 	private int alertsToday;
 	private Runnable alertRefresh = () -> { };
+	private Runnable skipQueueAction = () -> { };
+	private Runnable pinQueueAction = () -> { };
+	private Consumer<Boolean> pauseQueueAction = ignored -> { };
 	private GpPilotClient.Tab selected = GpPilotClient.Tab.FLIPS;
 
 	public GpPilotPanel(GpPilotClient api, GpPilotConfig config, ConfigManager configManager,
@@ -175,6 +187,10 @@ public final class GpPilotPanel extends PluginPanel
 			{
 				manualAssistToggle.setSelected(config.manualAssistAutopilot());
 			}
+			if (queueControlRow != null)
+			{
+				queueControlRow.setVisible(config.manualAssistAutopilot());
+			}
 		}
 		else
 		{
@@ -233,6 +249,49 @@ public final class GpPilotPanel extends PluginPanel
 	public void setAlertRefreshAction(Runnable action)
 	{
 		alertRefresh = action == null ? () -> { } : action;
+	}
+
+	public void setManualAssistQueueActions(Runnable skip, Runnable togglePin, Consumer<Boolean> pause)
+	{
+		skipQueueAction = skip == null ? () -> { } : skip;
+		pinQueueAction = togglePin == null ? () -> { } : togglePin;
+		pauseQueueAction = pause == null ? ignored -> { } : pause;
+	}
+
+	public void updateManualAssistQueue(ManualAssistQueue.State state)
+	{
+		if (!SwingUtilities.isEventDispatchThread())
+		{
+			SwingUtilities.invokeLater(() -> updateManualAssistQueue(state));
+			return;
+		}
+		manualAssistQueueState = state;
+		if (queueSummary == null)
+		{
+			return;
+		}
+
+		if (state == null || state.current == null)
+		{
+			queueSummary.setText(state != null && state.paused ? "Paused - queue empty" : "Queue empty");
+			queueSummary.setToolTipText(null);
+		}
+		else
+		{
+			queueSummary.setText((state.paused ? "Paused - " : "")
+				+ (state.pinned ? "Pinned: " : "Next: ") + state.current.itemName
+				+ (state.size > 1 ? " (+" + (state.size - 1) + ")" : ""));
+			queueSummary.setToolTipText(state.current.itemName + " | score "
+				+ (Double.isFinite(state.current.score) ? Format.exactNumber(state.current.score) : "n/a")
+				+ " | " + state.size + " queued");
+		}
+		skipQueuedItem.setEnabled(state != null && state.size > 0);
+		pinQueuedItem.setEnabled(state != null && state.size > 0);
+		pinQueuedItem.setSelected(state != null && state.pinned);
+		pauseQueue.setSelected(state != null && state.paused);
+		queueControlRow.setVisible(config.manualAssistAutopilot());
+		queueControlRow.revalidate();
+		queueControlRow.repaint();
 	}
 
 	public void setSlotRefreshAction(Runnable action)
@@ -372,8 +431,11 @@ public final class GpPilotPanel extends PluginPanel
 		if (tab == GpPilotClient.Tab.ALERTS)
 		{
 			toolbarSlot.removeAll();
-			JPanel alertToolbar = new JPanel(new BorderLayout());
+			JPanel alertToolbar = new JPanel();
 			alertToolbar.setOpaque(false);
+			alertToolbar.setLayout(new javax.swing.BoxLayout(alertToolbar, javax.swing.BoxLayout.Y_AXIS));
+			JPanel alertHeader = new JPanel(new BorderLayout());
+			alertHeader.setOpaque(false);
 			JPanel alertStatus = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 0));
 			alertStatus.setOpaque(false);
 			alertStatus.add(alertsSummary);
@@ -385,10 +447,12 @@ public final class GpPilotPanel extends PluginPanel
 			manualAssistToggle.setSelected(config.manualAssistAutopilot());
 			manualAssistToggle.setToolTipText("Autopilot (manual assist): poll alerts every 10 seconds and queue the top new recommendation. You perform all GE actions.");
 			manualAssistToggle.getAccessibleContext().setAccessibleName("Autopilot (manual assist)");
-			manualAssistToggle.addActionListener(event -> configManager.setConfiguration("gppilot",
-				"manualAssistAutopilot", manualAssistToggle.isSelected()));
+			manualAssistToggle.addActionListener(event -> {
+				queueControlRow.setVisible(manualAssistToggle.isSelected());
+				configManager.setConfiguration("gppilot", "manualAssistAutopilot", manualAssistToggle.isSelected());
+			});
 			alertStatus.add(manualAssistToggle);
-			alertToolbar.add(alertStatus, BorderLayout.WEST);
+			alertHeader.add(alertStatus, BorderLayout.WEST);
 			JButton markRead = new JButton("Mark all read");
 			markRead.setFont(theme.smallFont);
 			markRead.setMargin(new Insets(0, 1, 0, 1));
@@ -396,10 +460,43 @@ public final class GpPilotPanel extends PluginPanel
 			markRead.setContentAreaFilled(false);
 			markRead.setBorderPainted(false);
 			markRead.addActionListener(event -> clearUnseenAlerts());
-			alertToolbar.add(markRead, BorderLayout.EAST);
+			alertHeader.add(markRead, BorderLayout.EAST);
+			alertToolbar.add(alertHeader);
+			queueControlRow = new JPanel(new BorderLayout(2, 0));
+			queueControlRow.setOpaque(false);
+			queueSummary = new JLabel("Queue empty");
+			queueSummary.setFont(theme.smallFont);
+			queueSummary.setForeground(theme.SECONDARY);
+			queueControlRow.add(queueSummary, BorderLayout.CENTER);
+			JPanel queueActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 1, 0));
+			queueActions.setOpaque(false);
+			skipQueuedItem = new JButton("Skip");
+			pinQueuedItem = new JToggleButton("Pin");
+			pauseQueue = new JToggleButton("Pause");
+			for (AbstractButton button : new AbstractButton[]{skipQueuedItem, pinQueuedItem, pauseQueue})
+			{
+				button.setFont(theme.smallFont);
+				button.setMargin(new Insets(0, 2, 0, 2));
+				button.setForeground(theme.ACCENT);
+				button.setContentAreaFilled(false);
+				button.setBorderPainted(false);
+			}
+			skipQueuedItem.setToolTipText("Skip the current queued recommendation");
+			pinQueuedItem.setToolTipText("Keep the current item ahead of newer recommendations");
+			pauseQueue.setToolTipText("Pause automatic queue intake");
+			skipQueuedItem.addActionListener(event -> skipQueueAction.run());
+			pinQueuedItem.addActionListener(event -> pinQueueAction.run());
+			pauseQueue.addActionListener(event -> pauseQueueAction.accept(pauseQueue.isSelected()));
+			queueActions.add(skipQueuedItem);
+			queueActions.add(pinQueuedItem);
+			queueActions.add(pauseQueue);
+			queueControlRow.add(queueActions, BorderLayout.EAST);
+			queueControlRow.setVisible(config.manualAssistAutopilot());
+			alertToolbar.add(queueControlRow);
 			toolbarSlot.add(alertToolbar, BorderLayout.CENTER);
 			clearUnseenAlerts();
 			alertsTab.setEnabled(alertsEnabled());
+			updateManualAssistQueue(manualAssistQueueState);
 		}
 		else if (tab == GpPilotClient.Tab.SLOTS)
 		{

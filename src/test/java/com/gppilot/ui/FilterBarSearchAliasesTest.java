@@ -23,7 +23,11 @@ public class FilterBarSearchAliasesTest
 	{
 		assertEquals("rune", FilterBar.normalizeSearchQuery(" RUNES "));
 		assertEquals("law rune", FilterBar.normalizeSearchQuery("runes law"));
-		assertEquals("Grimy herb", FilterBar.normalizeSearchQuery("Grimy herbs"));
+		assertEquals("grimy", FilterBar.normalizeSearchQuery("herb"));
+		assertEquals("grimy", FilterBar.normalizeSearchQuery("herbs"));
+		assertEquals("grimy ranarr", FilterBar.normalizeSearchQuery("herbs ranarr"));
+		assertEquals("grimy ranarr", FilterBar.normalizeSearchQuery("ranarr herbs"));
+		assertEquals("Grimy", FilterBar.normalizeSearchQuery("Grimy herbs"));
 		assertEquals("Goat horn dust", FilterBar.normalizeSearchQuery("Goat horn dust"));
 		assertEquals("Rune scimitar", FilterBar.normalizeSearchQuery("Rune scimitar"));
 	}
@@ -46,12 +50,12 @@ public class FilterBarSearchAliasesTest
 				{
 					listener.focusGained(focus);
 				}
-				search.setText("runes");
+				search.setText("herb");
 
 				parameters[0] = bar[0].parameters();
 			});
 
-			assertEquals("rune", parameters[0].get("q"));
+			assertEquals("grimy", parameters[0].get("q"));
 			assertEquals("potential", parameters[0].get("sort"));
 		}
 		finally

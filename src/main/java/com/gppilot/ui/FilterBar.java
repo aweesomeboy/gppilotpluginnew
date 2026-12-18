@@ -36,6 +36,7 @@ import javax.swing.border.Border;
 public final class FilterBar extends JPanel
 {
 	private static final String PLACEHOLDER = "Search items…";
+	private static final String HERB_CATEGORY_SEARCH_TERM = "grimy";
 	private static final Map<String, String> SEARCH_ALIASES = createSearchAliases();
 	private final GpPilotClient.Tab tab;
 	private final GpPilotConfig config;
@@ -669,6 +670,7 @@ public final class FilterBar extends JPanel
 		}
 
 		List<String> itemTerms = new ArrayList<>();
+		List<String> prefixCategoryTerms = new ArrayList<>();
 		List<String> categoryTerms = new ArrayList<>();
 		for (String term : query.trim().split("\\s+"))
 		{
@@ -678,20 +680,37 @@ public final class FilterBar extends JPanel
 			{
 				itemTerms.add(term);
 			}
+			else if (HERB_CATEGORY_SEARCH_TERM.equals(canonical))
+			{
+				prefixCategoryTerms.add(canonical);
+			}
 			else
 			{
 				categoryTerms.add(canonical);
 			}
 		}
-		itemTerms.addAll(categoryTerms);
-		return String.join(" ", itemTerms);
+
+		Map<String, String> orderedTerms = new LinkedHashMap<>();
+		for (String term : prefixCategoryTerms)
+		{
+			orderedTerms.put(term.toLowerCase(Locale.ROOT), term);
+		}
+		for (String term : itemTerms)
+		{
+			orderedTerms.put(term.toLowerCase(Locale.ROOT), term);
+		}
+		for (String term : categoryTerms)
+		{
+			orderedTerms.put(term.toLowerCase(Locale.ROOT), term);
+		}
+		return String.join(" ", orderedTerms.values());
 	}
 
 	private static Map<String, String> createSearchAliases()
 	{
 		Map<String, String> aliases = new LinkedHashMap<>();
 		addAliases(aliases, "rune", "runes");
-		addAliases(aliases, "herb", "herbs");
+		addAliases(aliases, HERB_CATEGORY_SEARCH_TERM, "herb", "herbs");
 		addAliases(aliases, "seed", "seeds");
 		addAliases(aliases, "ore", "ores");
 		addAliases(aliases, "bar", "bars");

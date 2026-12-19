@@ -762,8 +762,7 @@ public final class GpPilotPanel extends PluginPanel
 		}
 		TabState state = states.get(selected);
 		long best = 0;
-		double roi = 0;
-		int roiCount = 0;
+		Double averageRoi = state == null ? null : averageRoi(state.items);
 		if (state != null)
 		{
 			for (Object item : state.items)
@@ -772,27 +771,39 @@ public final class GpPilotPanel extends PluginPanel
 				{
 					FlipItem flip = (FlipItem) item;
 					if (flip.netProfit != null) best = Math.max(best, flip.netProfit);
-					if (flip.roiPercent != null) { roi += flip.roiPercent; roiCount++; }
 				}
 				else if (item instanceof AlchItem)
 				{
 					AlchItem alch = (AlchItem) item;
 					if (alch.profitPerAlch != null) best = Math.max(best, alch.profitPerAlch);
-					if (alch.roiPercent != null) { roi += alch.roiPercent; roiCount++; }
-				}
-				else if (item instanceof FluxItem)
-				{
-					FluxItem flux = (FluxItem) item;
-					if (flux.priceChangePercent != null) roi += flux.priceChangePercent;
 				}
 			}
 		}
 		kpis.setMetrics(new String[]{"Best flip", "Avg ROI", "Cash"},
 			new String[]{best == 0 ? "—" : Format.signedProfit(best),
-				roiCount == 0 ? "—" : Format.percent(roi / roiCount),
+				averageRoi == null ? "—" : Format.percent(averageRoi),
 				config.cashStack() > 0 ? Format.shortNumber(config.cashStack()) : "—"},
 			new Color[]{best == 0 ? theme.DISABLED : theme.PROFIT,
-				roiCount == 0 ? theme.DISABLED : theme.PRIMARY, theme.HIGHLIGHT});
+				averageRoi == null ? theme.DISABLED : theme.PRIMARY, theme.HIGHLIGHT});
+	}
+
+	static Double averageRoi(List<?> items)
+	{
+		double total = 0;
+		int count = 0;
+		for (Object item : items)
+		{
+			Double percentage = null;
+			if (item instanceof FlipItem) percentage = ((FlipItem) item).roiPercent;
+			else if (item instanceof AlchItem) percentage = ((AlchItem) item).roiPercent;
+			else if (item instanceof FluxItem) percentage = ((FluxItem) item).priceChangePercent;
+			if (percentage != null)
+			{
+				total += percentage;
+				count++;
+			}
+		}
+		return count == 0 ? null : total / count;
 	}
 
 	private void updateAlertSummary()

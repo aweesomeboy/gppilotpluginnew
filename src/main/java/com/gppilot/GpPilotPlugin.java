@@ -121,13 +121,16 @@ public class GpPilotPlugin extends Plugin
 				}
 				if (config.manualAssistAutopilot() && fresh != null && !fresh.isEmpty())
 				{
-					AlertItem topRecommendation = fresh.get(0);
-					if (topRecommendation.id != null && topRecommendation.name != null)
+					GeSearchSuggestion suggestion = geSearchSuggestion;
+					if (suggestion != null)
 					{
-						GeSearchSuggestion suggestion = geSearchSuggestion;
-						if (suggestion != null)
+						for (AlertItem recommendation : fresh)
 						{
-							suggestion.queueItemIfEmpty(topRecommendation.id, topRecommendation.name);
+							if (recommendation.id != null && recommendation.name != null)
+							{
+								suggestion.queueRecommendation(recommendation.id, recommendation.name,
+									recommendation.score);
+							}
 						}
 					}
 				}
@@ -143,7 +146,8 @@ public class GpPilotPlugin extends Plugin
 		gePriceInputListener = new GePriceInputListener(client, clientThread, config,
 			slotTrackerService, notifier);
 		keyManager.registerKeyListener(gePriceInputListener);
-		geSearchSuggestion = new GeSearchSuggestion(client, clientThread, notifier, itemManager);
+		geSearchSuggestion = new GeSearchSuggestion(client, clientThread, notifier, itemManager,
+			slotTrackerService::getActiveOfferItemIds);
 		GpPilotTheme overlayTheme = new GpPilotTheme();
 		geSlotHighlightOverlay = new GeSlotHighlightOverlay(this, client, slotTrackerService, overlayTheme);
 		geRecommendationService = new GeRecommendationService(api);
@@ -151,7 +155,16 @@ public class GpPilotPlugin extends Plugin
 			geRecommendationService, config, overlayTheme);
 		overlayManager.add(geSlotHighlightOverlay);
 		overlayManager.add(geSlotInfoOverlay);
-		if (loggedIn) clientThread.invoke(slotTrackerService::onLogin);
+		if (loggedIn)
+		{
+			clientThread.invoke(() -> {
+				slotTrackerService.onLogin();
+				if (geSearchSuggestion != null)
+				{
+					geSearchSuggestion.removeQueuedItems(slotTrackerService.getActiveOfferItemIds());
+				}
+			});
+		}
 		SwingUtilities.invokeLater(() -> {
 			if (stopped)
 			{
@@ -169,6 +182,14 @@ public class GpPilotPlugin extends Plugin
 			panel = createdPanel;
 			navigationButton = button;
 			clientToolbar.addNavigation(button);
+			GeSearchSuggestion suggestion = geSearchSuggestion;
+			if (suggestion != null)
+			{
+				suggestion.setQueueStateListener(createdPanel::updateManualAssistQueue);
+				createdPanel.setManualAssistQueueActions(suggestion::skipQueuedItem,
+					suggestion::toggleQueuedItemPin, suggestion::setQueuePaused);
+				createdPanel.updateManualAssistQueue(suggestion.getQueueState());
+			}
 			createdPanel.setAlertRefreshAction(alertService::checkNow);
 			createdPanel.setAlertWarning(alertService.getWarning());
 			createdPanel.setSlotRefreshAction(slotTrackerService::refreshNow);
@@ -256,7 +277,14 @@ public class GpPilotPlugin extends Plugin
 		loggedIn = event.getGameState() == GameState.LOGGED_IN;
 		if (slotTrackerService != null)
 		{
-			if (loggedIn) slotTrackerService.onLogin();
+			if (loggedIn)
+			{
+				slotTrackerService.onLogin();
+				if (geSearchSuggestion != null)
+				{
+					geSearchSuggestion.removeQueuedItems(slotTrackerService.getActiveOfferItemIds());
+				}
+			}
 			else if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.HOPPING)
 				slotTrackerService.onOffline();
 		}
@@ -265,7 +293,14 @@ public class GpPilotPlugin extends Plugin
 	@Subscribe
 	public void onGrandExchangeOfferChanged(GrandExchangeOfferChanged event)
 	{
-		if (slotTrackerService != null) slotTrackerService.onOfferChanged(event.getSlot(), event.getOffer());
+		if (slotTrackerService != null)
+		{
+			slotTrackerService.onOfferChanged(event.getSlot(), event.getOffer());
+			if (geSearchSuggestion != null)
+			{
+				geSearchSuggestion.removeQueuedItems(slotTrackerService.getActiveOfferItemIds());
+			}
+		}
 	}
 
 	@Subscribe
@@ -305,6 +340,11 @@ public class GpPilotPlugin extends Plugin
 		if (!"gppilot".equals(event.getGroup()))
 		{
 			return;
+		}
+		if ("manualAssistAutopilot".equals(event.getKey()) && !config.manualAssistAutopilot()
+			&& geSearchSuggestion != null)
+		{
+			geSearchSuggestion.clearQueuedRecommendations();
 		}
 		if (alertService != null)
 		{

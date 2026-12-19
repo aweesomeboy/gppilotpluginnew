@@ -11,8 +11,10 @@ import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.concurrent.ScheduledExecutorService;
@@ -34,6 +36,8 @@ import javax.swing.border.Border;
 public final class FilterBar extends JPanel
 {
 	private static final String PLACEHOLDER = "Search items…";
+	private static final String HERB_CATEGORY_SEARCH_TERM = "grimy";
+	private static final Map<String, String> SEARCH_ALIASES = createSearchAliases();
 	private final GpPilotClient.Tab tab;
 	private final GpPilotConfig config;
 	private final GpPilotTheme theme;
@@ -93,7 +97,10 @@ public final class FilterBar extends JPanel
 		String selectedSort = (String) sort.getSelectedItem();
 		if (selectedSort != null) params.put("sort", selectedSort);
 		params.put("direction", descending ? "desc" : "asc");
-		if (!searchPlaceholder && !search.getText().trim().isEmpty()) params.put("q", search.getText().trim());
+		if (!searchPlaceholder && !search.getText().trim().isEmpty())
+		{
+			params.put("q", normalizeSearchQuery(search.getText()));
+		}
 		OptionalLong cashValue = Format.parseCash(cash.getText());
 		if (cashValue.isPresent() && cashValue.getAsLong() > 0) params.put("cash", cashValue.getAsLong());
 		GpPilotConfig.Membership selectedMembership = (GpPilotConfig.Membership) membership.getSelectedItem();
@@ -122,6 +129,12 @@ public final class FilterBar extends JPanel
 			}
 		}
 		return params;
+	}
+
+	boolean isHerbCategoryQuery()
+	{
+		String query = search.getText().trim();
+		return !searchPlaceholder && ("herb".equalsIgnoreCase(query) || "herbs".equalsIgnoreCase(query));
 	}
 
 	public void reset()
@@ -195,7 +208,7 @@ public final class FilterBar extends JPanel
 
 		search.setFont(theme.bodyFont);
 		search.setForeground(theme.SECONDARY);
-		search.setToolTipText("Search items (Enter to refresh, Escape to clear)");
+		search.setToolTipText("Search names or category aliases (runes, herbs, seeds, ores); results follow the selected GpPilot feed");
 		JButton clear = new JButton("×");
 		clear.setToolTipText("Clear search");
 		clear.setFont(theme.bodyFont);
@@ -653,6 +666,81 @@ public final class FilterBar extends JPanel
 		searchPlaceholder = value.isEmpty();
 		search.setText(searchPlaceholder ? PLACEHOLDER : value);
 		search.setForeground(searchPlaceholder ? theme.SECONDARY : theme.PRIMARY);
+	}
+
+	static String normalizeSearchQuery(String query)
+	{
+		if (query == null || query.trim().isEmpty())
+		{
+			return "";
+		}
+
+		List<String> itemTerms = new ArrayList<>();
+		List<String> prefixCategoryTerms = new ArrayList<>();
+		List<String> categoryTerms = new ArrayList<>();
+		for (String term : query.trim().split("\\s+"))
+		{
+			String normalizedTerm = term.toLowerCase(Locale.ROOT);
+			String canonical = SEARCH_ALIASES.get(normalizedTerm);
+			if (canonical == null || canonical.equals(normalizedTerm))
+			{
+				itemTerms.add(term);
+			}
+			else if (HERB_CATEGORY_SEARCH_TERM.equals(canonical))
+			{
+				prefixCategoryTerms.add(canonical);
+			}
+			else
+			{
+				categoryTerms.add(canonical);
+			}
+		}
+
+		Map<String, String> orderedTerms = new LinkedHashMap<>();
+		for (String term : prefixCategoryTerms)
+		{
+			orderedTerms.put(term.toLowerCase(Locale.ROOT), term);
+		}
+		for (String term : itemTerms)
+		{
+			orderedTerms.put(term.toLowerCase(Locale.ROOT), term);
+		}
+		for (String term : categoryTerms)
+		{
+			orderedTerms.put(term.toLowerCase(Locale.ROOT), term);
+		}
+		return String.join(" ", orderedTerms.values());
+	}
+
+	private static Map<String, String> createSearchAliases()
+	{
+		Map<String, String> aliases = new LinkedHashMap<>();
+		addAliases(aliases, "rune", "runes");
+		addAliases(aliases, HERB_CATEGORY_SEARCH_TERM, "herb", "herbs");
+		addAliases(aliases, "seed", "seeds");
+		addAliases(aliases, "ore", "ores");
+		addAliases(aliases, "bar", "bars");
+		addAliases(aliases, "log", "logs");
+		addAliases(aliases, "plank", "planks");
+		addAliases(aliases, "potion", "potions");
+		addAliases(aliases, "food", "foods");
+		addAliases(aliases, "fish", "fishes");
+		addAliases(aliases, "ammo", "ammunition");
+		addAliases(aliases, "arrow", "arrows");
+		addAliases(aliases, "bolt", "bolts");
+		addAliases(aliases, "dart", "darts");
+		addAliases(aliases, "gem", "gems");
+		addAliases(aliases, "jewelry", "jewellery");
+		return java.util.Collections.unmodifiableMap(aliases);
+	}
+
+	private static void addAliases(Map<String, String> aliases, String canonical, String... variants)
+	{
+		aliases.put(canonical, canonical);
+		for (String variant : variants)
+		{
+			aliases.put(variant, canonical);
+		}
 	}
 
 	private void notifyChanged(boolean manual)

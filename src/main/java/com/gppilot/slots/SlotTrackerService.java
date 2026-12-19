@@ -13,6 +13,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -143,6 +144,19 @@ public final class SlotTrackerService
 	{
 		View current = publishedView;
 		return current == null ? createView() : current;
+	}
+
+	public Set<Integer> getActiveOfferItemIds()
+	{
+		Set<Integer> activeItemIds = new HashSet<>();
+		for (SlotSnapshot snapshot : snapshots.values())
+		{
+			if (snapshot.isActive())
+			{
+				activeItemIds.add(snapshot.itemId);
+			}
+		}
+		return Collections.unmodifiableSet(activeItemIds);
 	}
 
 	public void onLogin()

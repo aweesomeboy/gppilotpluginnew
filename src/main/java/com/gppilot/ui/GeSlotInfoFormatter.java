@@ -48,6 +48,7 @@ final class GeSlotInfoFormatter
 		rows.add(new Row("Offer", Format.exactGp(offer.price), theme.BODY));
 		rows.add(new Row("Progress", Format.exactNumber(offer.quantitySold) + " / "
 			+ Format.exactNumber(offer.totalQuantity), theme.BODY));
+		rows.add(new Row("Volume-only ETA", volumeOnlyEta(offer, price), theme.SECONDARY));
 		rows.add(new Row("Next refresh", nextRefresh(priceUpdatedAt, refreshSeconds, nowMillis, priceFailed),
 			theme.SECONDARY));
 		return Collections.unmodifiableList(rows);
@@ -171,6 +172,50 @@ final class GeSlotInfoFormatter
 	{
 		return costBasis == null ? "Not tracked"
 			: Format.exactGp(costBasis.averagePrice) + " · " + Format.exactNumber(costBasis.quantity) + " owned";
+	}
+
+	static String volumeOnlyEta(SlotSnapshot offer, PriceItem price)
+	{
+		if (!offer.isActive())
+		{
+			return offer.state == SlotSnapshot.OfferState.BOUGHT || offer.state == SlotSnapshot.OfferState.SOLD
+				? "Complete" : "—";
+		}
+
+		long remaining = Math.max(0L, (long) offer.totalQuantity - offer.quantitySold);
+		if (remaining == 0)
+		{
+			return "Complete";
+		}
+		if (price == null || price.volume24h == null || price.volume24h <= 0)
+		{
+			return "Unavailable";
+		}
+
+		double estimateMinutes = remaining * 1_440.0 / price.volume24h;
+		if (!Double.isFinite(estimateMinutes))
+		{
+			return "Unavailable";
+		}
+		if (estimateMinutes < 1)
+		{
+			return "<1m";
+		}
+
+		long minutes = (long) Math.ceil(estimateMinutes);
+		if (minutes < 60)
+		{
+			return "≈ " + minutes + "m";
+		}
+		long hours = minutes / 60;
+		long leftoverMinutes = minutes % 60;
+		if (hours < 24)
+		{
+			return "≈ " + hours + "h" + (leftoverMinutes == 0 ? "" : " " + leftoverMinutes + "m");
+		}
+		long days = hours / 24;
+		long leftoverHours = hours % 24;
+		return "≈ " + days + "d" + (leftoverHours == 0 ? "" : " " + leftoverHours + "h");
 	}
 
 	static long breakEvenSellPrice(long buyPrice)

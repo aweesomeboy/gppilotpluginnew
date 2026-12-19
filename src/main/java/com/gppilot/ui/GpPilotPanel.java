@@ -21,20 +21,26 @@ import java.awt.Insets;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
+import javax.swing.AbstractButton;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.game.ItemManager;
@@ -47,6 +53,16 @@ public final class GpPilotPanel extends PluginPanel
 	private static final int PAGE_SIZE = 50;
 	private static final long FRESHNESS_MILLIS = 60_000L;
 	private static final String[] TAB_NAMES = {"Flips", "Alch", "Flux", "Slots", "Alerts"};
+	private static final List<String> HERB_SEARCH_TERMS = Arrays.asList("guam", "marrentill", "tarromin",
+		"harralander", "ranarr", "toadflax", "irit", "avantoe", "kwuarm", "snapdragon", "cadantine",
+		"lantadyme", "dwarf weed", "torstol", "huasca");
+	private static final Set<String> HERB_ITEM_NAMES = new HashSet<>(Arrays.asList(
+		"guam leaf", "grimy guam leaf", "marrentill", "grimy marrentill", "tarromin", "grimy tarromin",
+		"harralander", "grimy harralander", "ranarr weed", "grimy ranarr weed", "toadflax", "grimy toadflax",
+		"irit leaf", "grimy irit leaf",
+		"avantoe", "grimy avantoe", "kwuarm", "grimy kwuarm", "snapdragon", "grimy snapdragon",
+		"cadantine", "grimy cadantine", "lantadyme", "grimy lantadyme", "dwarf weed", "grimy dwarf weed",
+		"torstol", "grimy torstol", "huasca", "grimy huasca"));
 
 	private final GpPilotClient api;
 	private final SlotTrackerService slotTrackerService;
@@ -76,8 +92,17 @@ public final class GpPilotPanel extends PluginPanel
 	private final KpiStrip kpis;
 	private JLabel alertsSummary;
 	private JCheckBox manualAssistToggle;
+	private JPanel queueControlRow;
+	private JLabel queueSummary;
+	private JButton skipQueuedItem;
+	private JToggleButton pinQueuedItem;
+	private JToggleButton pauseQueue;
+	private ManualAssistQueue.State manualAssistQueueState;
 	private int alertsToday;
 	private Runnable alertRefresh = () -> { };
+	private Runnable skipQueueAction = () -> { };
+	private Runnable pinQueueAction = () -> { };
+	private Consumer<Boolean> pauseQueueAction = ignored -> { };
 	private GpPilotClient.Tab selected = GpPilotClient.Tab.FLIPS;
 
 	public GpPilotPanel(GpPilotClient api, GpPilotConfig config, ConfigManager configManager,
@@ -235,6 +260,48 @@ public final class GpPilotPanel extends PluginPanel
 		alertRefresh = action == null ? () -> { } : action;
 	}
 
+	public void setManualAssistQueueActions(Runnable skip, Runnable togglePin, Consumer<Boolean> pause)
+	{
+		skipQueueAction = skip == null ? () -> { } : skip;
+		pinQueueAction = togglePin == null ? () -> { } : togglePin;
+		pauseQueueAction = pause == null ? ignored -> { } : pause;
+	}
+
+	public void updateManualAssistQueue(ManualAssistQueue.State state)
+	{
+		if (!SwingUtilities.isEventDispatchThread())
+		{
+			SwingUtilities.invokeLater(() -> updateManualAssistQueue(state));
+			return;
+		}
+		manualAssistQueueState = state;
+		if (queueSummary == null)
+		{
+			return;
+		}
+
+		if (state == null || state.current == null)
+		{
+			queueSummary.setText(state != null && state.paused ? "Paused - queue empty" : "Queue empty");
+			queueSummary.setToolTipText(null);
+		}
+		else
+		{
+			queueSummary.setText((state.paused ? "Paused - " : "")
+				+ (state.pinned ? "Pinned: " : "Next: ") + state.current.itemName
+				+ (state.size > 1 ? " (+" + (state.size - 1) + ")" : ""));
+			queueSummary.setToolTipText(state.current.itemName + " | score "
+				+ (Double.isFinite(state.current.score) ? Format.exactNumber(state.current.score) : "n/a")
+				+ " | " + state.size + " queued");
+		}
+		skipQueuedItem.setEnabled(state != null && state.size > 0);
+		pinQueuedItem.setEnabled(state != null && state.size > 0);
+		pinQueuedItem.setSelected(state != null && state.pinned);
+		pauseQueue.setSelected(state != null && state.paused);
+		queueControlRow.revalidate();
+		queueControlRow.repaint();
+	}
+
 	public void setSlotRefreshAction(Runnable action)
 	{
 		slotsTab.setRefreshAction(action);
@@ -372,8 +439,11 @@ public final class GpPilotPanel extends PluginPanel
 		if (tab == GpPilotClient.Tab.ALERTS)
 		{
 			toolbarSlot.removeAll();
-			JPanel alertToolbar = new JPanel(new BorderLayout());
+			JPanel alertToolbar = new JPanel();
 			alertToolbar.setOpaque(false);
+			alertToolbar.setLayout(new javax.swing.BoxLayout(alertToolbar, javax.swing.BoxLayout.Y_AXIS));
+			JPanel alertHeader = new JPanel(new BorderLayout());
+			alertHeader.setOpaque(false);
 			JPanel alertStatus = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 0));
 			alertStatus.setOpaque(false);
 			alertStatus.add(alertsSummary);
@@ -385,10 +455,11 @@ public final class GpPilotPanel extends PluginPanel
 			manualAssistToggle.setSelected(config.manualAssistAutopilot());
 			manualAssistToggle.setToolTipText("Autopilot (manual assist): poll alerts every 10 seconds and queue the top new recommendation. You perform all GE actions.");
 			manualAssistToggle.getAccessibleContext().setAccessibleName("Autopilot (manual assist)");
-			manualAssistToggle.addActionListener(event -> configManager.setConfiguration("gppilot",
-				"manualAssistAutopilot", manualAssistToggle.isSelected()));
+			manualAssistToggle.addActionListener(event -> {
+				configManager.setConfiguration("gppilot", "manualAssistAutopilot", manualAssistToggle.isSelected());
+			});
 			alertStatus.add(manualAssistToggle);
-			alertToolbar.add(alertStatus, BorderLayout.WEST);
+			alertHeader.add(alertStatus, BorderLayout.WEST);
 			JButton markRead = new JButton("Mark all read");
 			markRead.setFont(theme.smallFont);
 			markRead.setMargin(new Insets(0, 1, 0, 1));
@@ -396,10 +467,42 @@ public final class GpPilotPanel extends PluginPanel
 			markRead.setContentAreaFilled(false);
 			markRead.setBorderPainted(false);
 			markRead.addActionListener(event -> clearUnseenAlerts());
-			alertToolbar.add(markRead, BorderLayout.EAST);
+			alertHeader.add(markRead, BorderLayout.EAST);
+			alertToolbar.add(alertHeader);
+			queueControlRow = new JPanel(new BorderLayout(2, 0));
+			queueControlRow.setOpaque(false);
+			queueSummary = new JLabel("Queue empty");
+			queueSummary.setFont(theme.smallFont);
+			queueSummary.setForeground(theme.SECONDARY);
+			queueControlRow.add(queueSummary, BorderLayout.CENTER);
+			JPanel queueActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 1, 0));
+			queueActions.setOpaque(false);
+			skipQueuedItem = new JButton("Skip");
+			pinQueuedItem = new JToggleButton("Pin");
+			pauseQueue = new JToggleButton("Pause");
+			for (AbstractButton button : new AbstractButton[]{skipQueuedItem, pinQueuedItem, pauseQueue})
+			{
+				button.setFont(theme.smallFont);
+				button.setMargin(new Insets(0, 2, 0, 2));
+				button.setForeground(theme.ACCENT);
+				button.setContentAreaFilled(false);
+				button.setBorderPainted(false);
+			}
+			skipQueuedItem.setToolTipText("Skip the current queued recommendation");
+			pinQueuedItem.setToolTipText("Keep the current item ahead of newer recommendations");
+			pauseQueue.setToolTipText("Pause automatic queue intake");
+			skipQueuedItem.addActionListener(event -> skipQueueAction.run());
+			pinQueuedItem.addActionListener(event -> pinQueueAction.run());
+			pauseQueue.addActionListener(event -> pauseQueueAction.accept(pauseQueue.isSelected()));
+			queueActions.add(skipQueuedItem);
+			queueActions.add(pinQueuedItem);
+			queueActions.add(pauseQueue);
+			queueControlRow.add(queueActions, BorderLayout.EAST);
+			alertToolbar.add(queueControlRow);
 			toolbarSlot.add(alertToolbar, BorderLayout.CENTER);
 			clearUnseenAlerts();
 			alertsTab.setEnabled(alertsEnabled());
+			updateManualAssistQueue(manualAssistQueueState);
 		}
 		else if (tab == GpPilotClient.Tab.SLOTS)
 		{
@@ -459,7 +562,9 @@ public final class GpPilotPanel extends PluginPanel
 		String endpoint = endpoint(tab);
 		Map<String, Object> parameters = state.filters.parameters();
 		parameters.put("limit", PAGE_SIZE);
-		String filterKey = api.buildUrl(endpoint, parameters).toString();
+		boolean herbCategoryQuery = tab == GpPilotClient.Tab.FLIPS && state.filters.isHerbCategoryQuery();
+		String filterKey = api.buildUrl(endpoint, parameters).toString()
+			+ (herbCategoryQuery ? "|herb-category" : "");
 		boolean queryChanged = !append && !Objects.equals(state.filterKey, filterKey);
 		if (queryChanged)
 		{
@@ -505,8 +610,18 @@ public final class GpPilotPanel extends PluginPanel
 		switch (selected)
 		{
 			case FLIPS:
-				api.fetchPage(GpPilotClient.Tab.FLIPS, "flips", parameters, FlipItem.class,
-					result -> handleResult(state, append, filterKey, requestGeneration, result));
+				if (herbCategoryQuery)
+				{
+					long pageOffset = append ? state.offset + PAGE_SIZE : 0;
+					api.fetchPageBatch(GpPilotClient.Tab.FLIPS, "flips", herbQueryVariants(parameters),
+						FlipItem.class, result -> handleResult(state, append, filterKey, requestGeneration,
+							mergeHerbPages(result, parameters, pageOffset)));
+				}
+				else
+				{
+					api.fetchPage(GpPilotClient.Tab.FLIPS, "flips", parameters, FlipItem.class,
+						result -> handleResult(state, append, filterKey, requestGeneration, result));
+				}
 				break;
 			case ALCH:
 				api.fetchPage(GpPilotClient.Tab.ALCH, "alch", parameters, AlchItem.class,
@@ -519,6 +634,142 @@ public final class GpPilotPanel extends PluginPanel
 			default:
 				break;
 		}
+	}
+
+	static List<Map<String, ?>> herbQueryVariants(Map<String, Object> parameters)
+	{
+		List<Map<String, ?>> variants = new ArrayList<>();
+		for (String term : HERB_SEARCH_TERMS)
+		{
+			Map<String, Object> query = new LinkedHashMap<>(parameters);
+			query.put("q", term);
+			query.put("limit", 100);
+			query.remove("offset");
+			variants.add(query);
+		}
+		return variants;
+	}
+
+	static ApiResult<PageResponse<FlipItem>> mergeHerbPages(
+		ApiResult<List<PageResponse<FlipItem>>> result, Map<String, Object> parameters, long offset)
+	{
+		if (!result.isSuccess())
+		{
+			switch (result.getKind())
+			{
+				case BAD_REQUEST: return ApiResult.badRequest(result.getDetails());
+				case NOT_FOUND: return ApiResult.notFound();
+				case RATE_LIMITED: return ApiResult.rateLimited(result.getRetryAfterMillis());
+				case UNAVAILABLE: return ApiResult.unavailable();
+				default: return ApiResult.networkError(result.getError());
+			}
+		}
+
+		Map<String, FlipItem> itemsByKey = new LinkedHashMap<>();
+		String source = null;
+		String priceUpdatedAt = null;
+		long newestPriceUpdate = 0;
+		PageResponse.Assumptions assumptions = null;
+		Object filters = null;
+		for (PageResponse<FlipItem> page : result.getValue())
+		{
+			if (page == null) continue;
+			if (source == null) source = page.source;
+			if (assumptions == null) assumptions = page.assumptions;
+			if (filters == null) filters = page.filters;
+			long updatedAt = parseTime(page.priceUpdatedAt);
+			if (updatedAt > newestPriceUpdate)
+			{
+				newestPriceUpdate = updatedAt;
+				priceUpdatedAt = page.priceUpdatedAt;
+			}
+			if (page.items == null) continue;
+			for (FlipItem item : page.items)
+			{
+				if (item == null || item.name == null
+					|| !HERB_ITEM_NAMES.contains(item.name.toLowerCase(java.util.Locale.ROOT)))
+				{
+					continue;
+				}
+				String key = item.id == null
+					? item.name.toLowerCase(java.util.Locale.ROOT) : item.id.toString();
+				itemsByKey.putIfAbsent(key, item);
+			}
+		}
+
+		List<FlipItem> items = new ArrayList<>(itemsByKey.values());
+		String sort = String.valueOf(parameters.getOrDefault("sort", "potential"));
+		boolean descending = !"asc".equals(parameters.get("direction"));
+		items.sort((left, right) -> compareHerbItems(left, right, sort, descending));
+
+		int from = (int) Math.min(Math.max(0, offset), items.size());
+		int to = Math.min(from + PAGE_SIZE, items.size());
+		PageResponse<FlipItem> merged = new PageResponse<>();
+		merged.source = source;
+		merged.priceUpdatedAt = priceUpdatedAt;
+		merged.filters = filters;
+		merged.assumptions = assumptions;
+		merged.total = items.size();
+		merged.offset = from;
+		merged.limit = PAGE_SIZE;
+		merged.count = to - from;
+		merged.items = new ArrayList<>(items.subList(from, to));
+		return result.isCached()
+			? ApiResult.cached(merged, result.isStaleCache()) : ApiResult.success(merged);
+	}
+
+	private static int compareHerbItems(FlipItem left, FlipItem right, String sort, boolean descending)
+	{
+		int comparison;
+		switch (sort)
+		{
+			case "name":
+				comparison = compareNullable(left.name, right.name, String.CASE_INSENSITIVE_ORDER, descending);
+				break;
+			case "profit":
+				comparison = compareNullable(left.netProfit, right.netProfit, Comparator.naturalOrder(), descending);
+				break;
+			case "roi":
+				comparison = compareNullable(left.roiPercent, right.roiPercent, Comparator.naturalOrder(), descending);
+				break;
+			case "volume":
+				comparison = compareNullable(left.volume24h, right.volume24h, Comparator.naturalOrder(), descending);
+				break;
+			case "low":
+				comparison = compareNullable(left.buyPrice, right.buyPrice, Comparator.naturalOrder(), descending);
+				break;
+			case "limit":
+				comparison = compareNullable(left.profitPerLimit, right.profitPerLimit, Comparator.naturalOrder(), descending);
+				break;
+			case "confidence":
+				comparison = compareNullable(left.confidence, right.confidence, Comparator.naturalOrder(), descending);
+				break;
+			case "momentum":
+				comparison = compareNullable(left.momentumPercent, right.momentumPercent,
+					Comparator.naturalOrder(), descending);
+				break;
+			case "volumeSpike":
+				comparison = compareNullable(left.volumeSpike, right.volumeSpike, Comparator.naturalOrder(), descending);
+				break;
+			case "fluxChange":
+				comparison = compareNullable(left.priceChangePercent, right.priceChangePercent,
+					Comparator.naturalOrder(), descending);
+				break;
+			default:
+				Long leftPotential = left.budgetedProfit != null ? left.budgetedProfit : left.profitPerLimit;
+				Long rightPotential = right.budgetedProfit != null ? right.budgetedProfit : right.profitPerLimit;
+				comparison = compareNullable(leftPotential, rightPotential, Comparator.naturalOrder(), descending);
+		}
+		return comparison != 0 ? comparison
+			: compareNullable(left.name, right.name, String.CASE_INSENSITIVE_ORDER, false);
+	}
+
+	private static <T> int compareNullable(T left, T right, Comparator<? super T> comparator, boolean descending)
+	{
+		if (left == null) return right == null ? 0 : 1;
+		if (right == null) return -1;
+		int comparison = comparator.compare(left, right);
+		return descending ? -comparison : comparison;
 	}
 
 	private <T> void handleResult(TabState state, boolean append, String filterKey, long requestGeneration,

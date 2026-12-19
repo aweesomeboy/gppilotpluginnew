@@ -397,6 +397,7 @@ public final class ResultCard extends JPanel
 			fact(values, "Change", i.priceChangePercent, "%");
 			fact(values, "Volume spike", i.volumeSpike, "×");
 			fact(values, "5m volume", i.volume5m, "");
+			fact(values, "Buy limit", i.buyLimit4h, "");
 		}
 		else if (item instanceof AlertItem)
 		{
@@ -602,6 +603,7 @@ public final class ResultCard extends JPanel
 	{
 		return item instanceof FlipItem ? ((FlipItem) item).buyLimit4h
 			: item instanceof AlchItem ? ((AlchItem) item).buyLimit4h
+			: item instanceof FluxItem ? ((FluxItem) item).buyLimit4h
 			: item instanceof AlertItem ? ((AlertItem) item).buyLimit4h : null;
 	}
 

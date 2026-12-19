@@ -30,8 +30,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.TreeSet;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import okhttp3.Call;
@@ -99,6 +100,7 @@ public final class GpPilotClient
 	private final LongSupplier clock;
 	private final Map<Tab, AtomicLong> sequences = new EnumMap<>(Tab.class);
 	private final Map<Tab, Subscription> subscriptions = new EnumMap<>(Tab.class);
+	private final Map<Tab, BatchRequest> batchRequests = new EnumMap<>(Tab.class);
 	private final Map<String, InFlight> inFlight = new HashMap<>();
 	private final LinkedHashMap<String, CachedResponse> responseCache = new LinkedHashMap<>(16, .75f, true);
 
@@ -158,6 +160,68 @@ public final class GpPilotClient
 	{
 		Type type = TypeToken.getParameterized(PageResponse.class, itemClass).getType();
 		fetch(tab, endpoint, parameters, type, callback);
+	}
+
+	public <T> void fetchPageBatch(Tab tab, String endpoint, List<Map<String, ?>> parameterVariants,
+		Class<T> itemClass, Consumer<ApiResult<List<PageResponse<T>>>> callback)
+	{
+		if (parameterVariants == null || parameterVariants.isEmpty() || parameterVariants.size() > 25)
+		{
+			throw new IllegalArgumentException("Page batches require 1 to 25 parameter variants");
+		}
+
+		AtomicLong sequence = sequences.get(tab);
+		long requestSequence = sequence.incrementAndGet();
+		BatchRequest batch = new BatchRequest();
+		synchronized (this)
+		{
+			Subscription previous = subscriptions.remove(tab);
+			if (previous != null) detach(previous);
+			BatchRequest previousBatch = batchRequests.remove(tab);
+			if (previousBatch != null) previousBatch.cancel();
+			batchRequests.put(tab, batch);
+		}
+
+		Type type = TypeToken.getParameterized(PageResponse.class, itemClass).getType();
+		List<CompletableFuture<ApiResult<PageResponse<T>>>> requests = new ArrayList<>();
+		Set<String> requestUrls = new LinkedHashSet<>();
+		for (Map<String, ?> parameters : parameterVariants)
+		{
+			HttpUrl url = buildUrl(endpoint, parameters);
+			if (requestUrls.add(url.toString()))
+			{
+				requests.add(fetchBatchPage(url, type, endpoint, batch));
+			}
+		}
+
+		CompletableFuture<?>[] requestArray = requests.toArray(new CompletableFuture<?>[0]);
+		CompletableFuture.allOf(requestArray).whenComplete((ignored, failure) -> {
+			if (failure != null)
+			{
+				deliverBatch(tab, requestSequence, batch, callback, ApiResult.networkError(failure));
+				return;
+			}
+
+			List<PageResponse<T>> pages = new ArrayList<>();
+			boolean allCached = true;
+			boolean staleCache = false;
+			for (CompletableFuture<ApiResult<PageResponse<T>>> request : requests)
+			{
+				ApiResult<PageResponse<T>> result = request.join();
+				if (!result.isSuccess())
+				{
+					deliverBatch(tab, requestSequence, batch, callback, cast(result));
+					return;
+				}
+				pages.add(result.getValue());
+				allCached &= result.isCached();
+				staleCache |= result.isStaleCache();
+			}
+
+			ApiResult<List<PageResponse<T>>> result = allCached || staleCache
+				? ApiResult.cached(pages, staleCache) : ApiResult.success(pages);
+			deliverBatch(tab, requestSequence, batch, callback, result);
+		});
 	}
 
 	public void fetchAlerts(Map<String, ?> parameters, Consumer<ApiResult<AlertResponse>> callback)
@@ -358,6 +422,8 @@ public final class GpPilotClient
 		boolean freshCache;
 		synchronized (this)
 		{
+			BatchRequest previousBatch = batchRequests.remove(tab);
+			if (previousBatch != null) previousBatch.cancel();
 			Subscription previous = subscriptions.remove(tab);
 			InFlight reusableFlight = null;
 			if (previous != null)
@@ -456,11 +522,144 @@ public final class GpPilotClient
 		sequences.get(tab).incrementAndGet();
 		synchronized (this)
 		{
+			BatchRequest batch = batchRequests.remove(tab);
+			if (batch != null) batch.cancel();
 			Subscription subscription = subscriptions.remove(tab);
 			if (subscription != null)
 			{
 				detach(subscription);
 			}
+		}
+	}
+
+	private <T> CompletableFuture<ApiResult<PageResponse<T>>> fetchBatchPage(HttpUrl url, Type type,
+		String endpoint, BatchRequest batch)
+	{
+		String key = url.toString();
+		CachedResponse cached;
+		synchronized (this)
+		{
+			cached = responseCache.get(key);
+		}
+		if (cached != null && cached.expiresAt > clock.getAsLong())
+		{
+			PageResponse<T> cachedPage = parseCachedPage(cached, type);
+			if (cachedPage != null)
+			{
+				return CompletableFuture.completedFuture(ApiResult.cached(cachedPage, false));
+			}
+		}
+
+		CompletableFuture<ApiResult<PageResponse<T>>> result = new CompletableFuture<>();
+		Call call = client.newCall(new Request.Builder().url(url).get().build());
+		batch.add(call);
+		call.enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call failedCall, IOException error)
+			{
+				result.complete(ApiResult.networkError(error));
+			}
+
+			@Override
+			public void onResponse(Call responseCall, Response response)
+			{
+				try (Response closeableResponse = response)
+				{
+					ResponseBody body = closeableResponse.body();
+					String json = body == null ? "" : body.string();
+					int code = closeableResponse.code();
+					if (closeableResponse.isSuccessful())
+					{
+						try
+						{
+							PageResponse<T> page = gson.fromJson(json, type);
+							if (page == null)
+							{
+								result.complete(ApiResult.networkError(new IOException("GpPilot returned an empty page")));
+								return;
+							}
+							cacheResponse(key, json, cacheTtlMillis(endpoint));
+							result.complete(ApiResult.success(page));
+						}
+						catch (JsonParseException error)
+						{
+							result.complete(ApiResult.networkError(error));
+						}
+						return;
+					}
+
+					ApiResult<PageResponse<T>> error;
+					if (code == 400)
+					{
+						error = ApiResult.badRequest(parseDetails(json));
+					}
+					else if (code == 404)
+					{
+						error = ApiResult.notFound();
+					}
+					else if (code == 429)
+					{
+						error = ApiResult.rateLimited(parseRetryAfter(closeableResponse.header("Retry-After")));
+					}
+					else if (code == 502 || code >= 500)
+					{
+						error = ApiResult.unavailable();
+					}
+					else
+					{
+						error = ApiResult.networkError(new IOException("GpPilot returned HTTP " + code));
+					}
+					result.complete(error);
+				}
+				catch (IOException error)
+				{
+					result.complete(ApiResult.networkError(error));
+				}
+			}
+		});
+		return result;
+	}
+
+	private <T> PageResponse<T> parseCachedPage(CachedResponse cached, Type type)
+	{
+		if (cached == null) return null;
+		try
+		{
+			return gson.fromJson(cached.json, type);
+		}
+		catch (JsonParseException error)
+		{
+			log.debug("Unable to parse cached GpPilot page", error);
+			return null;
+		}
+	}
+
+	private synchronized void cacheResponse(String key, String json, long ttlMillis)
+	{
+		responseCache.put(key, new CachedResponse(json, clock.getAsLong() + ttlMillis));
+		while (responseCache.size() > MAX_CACHE_ENTRIES)
+		{
+			responseCache.remove(responseCache.keySet().iterator().next());
+		}
+	}
+
+	private <T> void deliverBatch(Tab tab, long sequence, BatchRequest batch,
+		Consumer<ApiResult<List<PageResponse<T>>>> callback, ApiResult<List<PageResponse<T>>> result)
+	{
+		synchronized (this)
+		{
+			if (batchRequests.get(tab) != batch) return;
+			batchRequests.remove(tab);
+		}
+		if (sequences.get(tab).get() != sequence) return;
+		try
+		{
+			callback.accept(result);
+		}
+		catch (RuntimeException error)
+		{
+			log.debug("GpPilot page batch callback failed", error);
 		}
 	}
 
@@ -513,11 +712,7 @@ public final class GpPilotClient
 				flight.subscribers.clear();
 				if (validJson)
 				{
-					responseCache.put(flight.key, new CachedResponse(json, clock.getAsLong() + flight.cacheTtlMillis));
-					while (responseCache.size() > MAX_CACHE_ENTRIES)
-					{
-						responseCache.remove(responseCache.keySet().iterator().next());
-					}
+					cacheResponse(flight.key, json, flight.cacheTtlMillis);
 				}
 			}
 			else
@@ -653,6 +848,34 @@ public final class GpPilotClient
 		{
 			this.itemId = itemId;
 			this.action = action;
+		}
+	}
+
+	private static final class BatchRequest
+	{
+		private final List<Call> calls = new ArrayList<>();
+		private boolean cancelled;
+
+		private synchronized void add(Call call)
+		{
+			if (cancelled)
+			{
+				call.cancel();
+			}
+			else
+			{
+				calls.add(call);
+			}
+		}
+
+		private synchronized void cancel()
+		{
+			cancelled = true;
+			for (Call call : calls)
+			{
+				call.cancel();
+			}
+			calls.clear();
 		}
 	}
 

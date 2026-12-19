@@ -4,6 +4,7 @@ import com.gppilot.api.GpPilotClient;
 import com.gppilot.api.dto.AlertItem;
 import com.gppilot.api.dto.FlipItem;
 import com.gppilot.api.dto.FluxItem;
+import com.gppilot.util.Format;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
@@ -57,6 +58,23 @@ public class ResultCardTest
 		Insets insets = card.getInsets();
 		assertTrue("Expanded details must fit inside the card",
 			card.getPreferredSize().height >= detailsSize.height + insets.top + insets.bottom);
+	}
+
+	@Test
+	public void fluxCardDisplaysBuyLimitInSummaryAndExpandedDetails()
+	{
+		FluxItem item = fluxItem();
+		item.buyLimit4h = 13_000L;
+		item.volume24h = 3_820L;
+		ResultCard card = new ResultCard(item, GpPilotClient.Tab.FLUX, new GpPilotTheme(),
+			null, 0, false, null, ignored -> { });
+
+		assertNotNull(findLabel(card, "Limit " + Format.shortNumber(item.buyLimit4h)
+			+ " · Vol " + Format.shortNumber(item.volume24h)));
+
+		card.setExpanded(true);
+		assertNotNull(findLabel(card, "Buy limit"));
+		assertNotNull(findLabel(card, Format.exactNumber(item.buyLimit4h)));
 	}
 
 	@Test

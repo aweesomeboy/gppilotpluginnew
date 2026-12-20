@@ -51,6 +51,7 @@ public final class GpPilotClient
 	public static final String BASE_URL = "https://gppilot.lovable.app/api/public";
 	static final long CACHE_TTL_MILLIS = 60_000L;
 	static final long ALERT_CACHE_TTL_MILLIS = 5_000L;
+	static final long TIME_ARBITRAGE_CACHE_TTL_MILLIS = 15 * 60_000L;
 	static final int MAX_CACHE_ENTRIES = 50;
 	private static final int MAX_RECOMMENDATION_RESPONSE_BYTES = 4096;
 	private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
@@ -473,7 +474,9 @@ public final class GpPilotClient
 
 	static long cacheTtlMillis(String endpoint)
 	{
-		return "alerts".equals(endpoint) ? ALERT_CACHE_TTL_MILLIS : CACHE_TTL_MILLIS;
+		if ("alerts".equals(endpoint)) return ALERT_CACHE_TTL_MILLIS;
+		if ("time-arbitrage".equals(endpoint)) return TIME_ARBITRAGE_CACHE_TTL_MILLIS;
+		return CACHE_TTL_MILLIS;
 	}
 
 	public void cancelAll()

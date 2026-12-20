@@ -88,6 +88,13 @@ public class GpPilotClientTest
 	}
 
 	@Test
+	public void cachesTheHourlyArbitrageFeedLongerThanLiveMarketData()
+	{
+		assertEquals(15 * 60_000L, GpPilotClient.cacheTtlMillis("time-arbitrage"));
+		assertEquals(GpPilotClient.CACHE_TTL_MILLIS, GpPilotClient.cacheTtlMillis("flips"));
+	}
+
+	@Test
 	public void omitsNonFiniteAndFractionalIntegerFilters()
 	{
 		Map<String, Object> parameters = new LinkedHashMap<>();

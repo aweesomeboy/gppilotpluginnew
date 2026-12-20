@@ -140,6 +140,32 @@ public class GpPilotClientCacheTest
 	}
 
 	@Test
+	public void cachesTheSharedTimeArbitrageFeedAcrossRefreshes()
+	{
+		AtomicLong now = new AtomicLong(1_000L);
+		handler = exchange -> respond(exchange, 200, "{\"items\":[]}");
+		GpPilotClient client = client(now::get);
+
+		CountDownLatch first = new CountDownLatch(1);
+		client.fetchTimeArbitrage(result -> {
+			assertTrue(result.isSuccess());
+			assertFalse(result.isCached());
+			first.countDown();
+		});
+		await(first, 3);
+
+		CountDownLatch cached = new CountDownLatch(1);
+		client.fetchTimeArbitrage(result -> {
+			assertTrue(result.isSuccess());
+			assertTrue(result.isCached());
+			cached.countDown();
+		});
+		await(cached, 1);
+
+		assertEquals("One shared feed request should serve repeated panel refreshes", 1, requestCount.get());
+	}
+
+	@Test
 	public void boundsSuccessfulResponseCacheToFiftyEntries()
 	{
 		GpPilotClient client = client(System::currentTimeMillis);

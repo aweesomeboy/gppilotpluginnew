@@ -8,6 +8,7 @@ import com.gppilot.api.dto.AlchItem;
 import com.gppilot.api.dto.FlipItem;
 import com.gppilot.api.dto.FluxItem;
 import com.gppilot.api.dto.PageResponse;
+import com.gppilot.api.dto.TimeArbitrageResponse;
 import com.gppilot.slots.SlotTrackerService;
 import com.gppilot.util.Format;
 import java.awt.Color;
@@ -30,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -46,7 +48,7 @@ public final class GpPilotPanel extends PluginPanel
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GpPilotPanel.class);
 	private static final int PAGE_SIZE = 50;
 	private static final long FRESHNESS_MILLIS = 60_000L;
-	private static final String[] TAB_NAMES = {"Flips", "Alch", "Flux", "Slots", "Alerts"};
+	private static final String[] TAB_NAMES = {"Flips", "Alch", "Flux", "Plan", "Slots", "Alerts"};
 
 	private final GpPilotClient api;
 	private final SlotTrackerService slotTrackerService;
@@ -73,17 +75,26 @@ public final class GpPilotPanel extends PluginPanel
 	private List<AlertItem> alertHistory = Collections.emptyList();
 	private final AlertsTab alertsTab;
 	private final SlotsTab slotsTab;
+	private final PlanListTab planTab;
 	private final KpiStrip kpis;
 	private JLabel alertsSummary;
 	private JCheckBox manualAssistToggle;
 	private int alertsToday;
 	private Runnable alertRefresh = () -> { };
 	private GpPilotClient.Tab selected = GpPilotClient.Tab.FLIPS;
+	private long planLastFetched;
+	private long planLastAutomaticRequest;
+	private long planLastManualRequest;
+	private long planRequestGeneration;
+	private boolean planLoading;
+	private boolean planFailed;
+	private TimeArbitrageResponse planResponse;
 
 	public GpPilotPanel(GpPilotClient api, GpPilotConfig config, ConfigManager configManager,
 		ItemManager itemManager, GpPilotTheme theme, java.util.concurrent.ScheduledExecutorService executor,
 		SlotTrackerService slotTrackerService, ItemIconLoader iconLoader,
-		BiConsumer<Integer, String> onSearchInGrandExchange)
+		BiConsumer<Integer, String> onSearchInGrandExchange,
+		Consumer<TimeArbitrageResponse.Opportunity> onPilotChange)
 	{
 		super(false);
 		this.api = api;
@@ -101,6 +112,7 @@ public final class GpPilotPanel extends PluginPanel
 		setPreferredSize(new Dimension(PluginPanel.PANEL_WIDTH, 570));
 		kpis = new KpiStrip(theme);
 		slotsTab = new SlotsTab(theme, itemManager, configManager);
+		planTab = new PlanListTab(theme, itemManager, onPilotChange);
 		addHierarchyListener(event -> {
 			if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing())
 			{
@@ -109,6 +121,7 @@ public final class GpPilotPanel extends PluginPanel
 		});
 		header = new HeaderBar(theme, itemManager, () -> {
 			if (selected == GpPilotClient.Tab.ALERTS) alertRefresh.run();
+			else if (selected == GpPilotClient.Tab.PLAN) refreshPlans(true);
 			else refreshCurrent(false, false);
 		});
 		tabButtons.setOpaque(false);
@@ -142,6 +155,19 @@ public final class GpPilotPanel extends PluginPanel
 	{
 		if (!isShowing() || selected == GpPilotClient.Tab.ALERTS || selected == GpPilotClient.Tab.SLOTS)
 		{
+			return;
+		}
+		if (selected == GpPilotClient.Tab.PLAN)
+		{
+			if (!config.autoRefresh() && planLastFetched > 0) return;
+			long now = System.currentTimeMillis();
+			long wait = Math.max(config.refreshMinutes() * 60_000L, FRESHNESS_MILLIS);
+			if (!planLoading && now - planLastAutomaticRequest >= FRESHNESS_MILLIS
+				&& (planLastFetched == 0 || now - planLastFetched >= wait))
+			{
+				planLastAutomaticRequest = now;
+				refreshPlans(false);
+			}
 			return;
 		}
 		TabState state = states.get(selected);
@@ -184,7 +210,11 @@ public final class GpPilotPanel extends PluginPanel
 
 	private void loadVisibleTabIfNeeded()
 	{
-		if (isShowing() && selected != GpPilotClient.Tab.ALERTS && selected != GpPilotClient.Tab.SLOTS)
+		if (isShowing() && selected == GpPilotClient.Tab.PLAN)
+		{
+			if (planLastFetched == 0) refreshPlans(false);
+		}
+		else if (isShowing() && selected != GpPilotClient.Tab.ALERTS && selected != GpPilotClient.Tab.SLOTS)
 		{
 			TabState state = states.get(selected);
 			if (state.lastFetched == 0) refreshCurrent(false, false);
@@ -265,6 +295,8 @@ public final class GpPilotPanel extends PluginPanel
 	public void dispose()
 	{
 		header.dispose();
+		api.cancel(GpPilotClient.Tab.PLAN);
+		planTab.clearPilot();
 		for (TabState state : states.values())
 		{
 			state.filters.dispose();
@@ -276,6 +308,10 @@ public final class GpPilotPanel extends PluginPanel
 	{
 		for (GpPilotClient.Tab tab : GpPilotClient.Tab.values())
 		{
+			if (tab == GpPilotClient.Tab.PLAN)
+			{
+				continue;
+			}
 			PanelTab button = new PanelTab(tab, TAB_NAMES[tab.ordinal()], theme, itemManager,
 				() -> selectTab(tab, true));
 			buttons.put(tab, button);
@@ -304,6 +340,7 @@ public final class GpPilotPanel extends PluginPanel
 			tabPages.add(page, tab.name());
 		}
 		tabPages.add(slotsTab, GpPilotClient.Tab.SLOTS.name());
+		tabPages.add(planTab, GpPilotClient.Tab.PLAN.name());
 		JPanel alertPage = new JPanel(new BorderLayout(0, 4));
 		alertPage.setOpaque(false);
 		alertsSummary = new JLabel("0 new · 0 today");
@@ -363,7 +400,8 @@ public final class GpPilotPanel extends PluginPanel
 		((CardLayout) tabPages.getLayout()).show(tabPages, tab.name());
 		for (Map.Entry<GpPilotClient.Tab, PanelTab> entry : buttons.entrySet())
 		{
-			entry.getValue().setSelectedTab(entry.getKey() == tab);
+			entry.getValue().setSelectedTab(entry.getKey() == tab
+				|| entry.getKey() == GpPilotClient.Tab.FLUX && tab == GpPilotClient.Tab.PLAN);
 		}
 		if (persist)
 		{
@@ -410,15 +448,47 @@ public final class GpPilotPanel extends PluginPanel
 			updateKpis();
 			header.setLoading(false);
 		}
+		else if (tab == GpPilotClient.Tab.PLAN)
+		{
+			toolbarSlot.removeAll();
+			toolbarSlot.add(buildFluxCategoryToolbar(true), BorderLayout.CENTER);
+			header.setLoading(planLoading);
+			if (planLastFetched > 0)
+			{
+				long updated = planResponse == null ? 0 : parseTime(planResponse.generatedAt);
+				header.setUpdated(updated > 0 ? updated : planLastFetched);
+				header.setFailed(planFailed);
+			}
+			if ((persist || isShowing()) && (planLastFetched == 0
+				|| config.autoRefresh() && System.currentTimeMillis() - planLastFetched >= FRESHNESS_MILLIS))
+			{
+				refreshPlans(false);
+			}
+		}
 		else
 		{
 			toolbarSlot.removeAll();
 			TabState state = states.get(tab);
-			JPanel bar = new JPanel(new BorderLayout(0, 2));
-			bar.setOpaque(false);
-			bar.add(state.filters, BorderLayout.NORTH);
-			bar.add(state.summary, BorderLayout.SOUTH);
-			toolbarSlot.add(bar, BorderLayout.CENTER);
+			if (tab == GpPilotClient.Tab.FLUX)
+			{
+				JPanel bar = new JPanel(new BorderLayout(0, 2));
+				bar.setOpaque(false);
+				bar.add(buildFluxCategoryToolbar(false), BorderLayout.NORTH);
+				JPanel filterAndSummary = new JPanel(new BorderLayout(0, 2));
+				filterAndSummary.setOpaque(false);
+				filterAndSummary.add(state.filters, BorderLayout.NORTH);
+				filterAndSummary.add(state.summary, BorderLayout.SOUTH);
+				bar.add(filterAndSummary, BorderLayout.CENTER);
+				toolbarSlot.add(bar, BorderLayout.CENTER);
+			}
+			else
+			{
+				JPanel bar = new JPanel(new BorderLayout(0, 2));
+				bar.setOpaque(false);
+				bar.add(state.filters, BorderLayout.NORTH);
+				bar.add(state.summary, BorderLayout.SOUTH);
+				toolbarSlot.add(bar, BorderLayout.CENTER);
+			}
 			if (state.lastFetched > 0)
 			{
 				header.setUpdated(state.priceUpdatedAt > 0 ? state.priceUpdatedAt : state.lastFetched);
@@ -429,7 +499,8 @@ public final class GpPilotPanel extends PluginPanel
 				refreshCurrent(false, false);
 			}
 		}
-		if (tab != GpPilotClient.Tab.ALERTS && tab != GpPilotClient.Tab.SLOTS)
+		if (tab != GpPilotClient.Tab.ALERTS && tab != GpPilotClient.Tab.SLOTS
+			&& tab != GpPilotClient.Tab.PLAN)
 			header.setLoading(states.get(tab).loading);
 		toolbarSlot.revalidate();
 		toolbarSlot.repaint();
@@ -439,6 +510,31 @@ public final class GpPilotPanel extends PluginPanel
 	private boolean alertsEnabled()
 	{
 		return config.enableAlerts() || config.manualAssistAutopilot();
+	}
+
+	private JPanel buildFluxCategoryToolbar(boolean planSelected)
+	{
+		JPanel category = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 0));
+		category.setOpaque(false);
+
+		JButton flux = new JButton("Flux");
+		JButton plan = new JButton("Plan");
+		for (JButton button : new JButton[]{flux, plan})
+		{
+			button.setFont(theme.smallFont);
+			button.setMargin(new Insets(0, 4, 0, 4));
+			button.setContentAreaFilled(false);
+			button.setBorderPainted(false);
+		}
+		flux.setForeground(planSelected ? theme.SECONDARY : theme.ACCENT);
+		plan.setForeground(planSelected ? theme.ACCENT : theme.SECONDARY);
+		flux.setToolTipText("Flux price movement opportunities");
+		plan.setToolTipText("Public arbitrage plans");
+		flux.addActionListener(event -> selectTab(GpPilotClient.Tab.FLUX, true));
+		plan.addActionListener(event -> selectTab(GpPilotClient.Tab.PLAN, true));
+		category.add(flux);
+		category.add(plan);
+		return category;
 	}
 
 	private void refreshCurrent(boolean manual, boolean append)
@@ -452,6 +548,11 @@ public final class GpPilotPanel extends PluginPanel
 		if (selected == GpPilotClient.Tab.SLOTS)
 		{
 			slotTrackerService.refreshNow();
+			return;
+		}
+		if (selected == GpPilotClient.Tab.PLAN)
+		{
+			refreshPlans(manual);
 			return;
 		}
 		TabState state = states.get(selected);
@@ -479,6 +580,7 @@ public final class GpPilotPanel extends PluginPanel
 			state.nextRetryAt = 0;
 			state.retryAfterAt = 0;
 		}
+
 		long now = System.currentTimeMillis();
 		if (now < state.retryAfterAt || (!manual && (state.validationRejected || now < state.nextRetryAt)))
 		{
@@ -519,6 +621,69 @@ public final class GpPilotPanel extends PluginPanel
 			default:
 				break;
 		}
+	}
+
+	private void refreshPlans(boolean manual)
+	{
+		if (!SwingUtilities.isEventDispatchThread())
+		{
+			SwingUtilities.invokeLater(() -> refreshPlans(manual));
+			return;
+		}
+		long now = System.currentTimeMillis();
+		if (planLoading || manual && now - planLastManualRequest < 5_000L)
+		{
+			return;
+		}
+		if (manual) planLastManualRequest = now;
+		planLoading = true;
+		long requestGeneration = ++planRequestGeneration;
+		planTab.setLoading(true, itemManager);
+		if (selected == GpPilotClient.Tab.PLAN) header.setLoading(true);
+		api.fetchTimeArbitrage(result -> SwingUtilities.invokeLater(() -> handlePlanResult(requestGeneration, result)));
+	}
+
+	private void handlePlanResult(long requestGeneration, ApiResult<TimeArbitrageResponse> result)
+	{
+		if (requestGeneration != planRequestGeneration)
+		{
+			return;
+		}
+		if (!result.isStaleCache())
+		{
+			planLoading = false;
+		}
+		if (!result.isSuccess() || result.getValue() == null || result.getValue().items == null)
+		{
+			planFailed = true;
+			String title = result.getKind() == ApiResult.Kind.NETWORK_ERROR
+				? "Public arbitrage feed is unavailable" : "Could not load arbitrage opportunities";
+			List<String> details = result.getDetails();
+			if (result.getError() != null && result.getError().getMessage() != null)
+			{
+				details = Collections.singletonList(result.getError().getMessage());
+			}
+			planTab.setError(title, details, itemManager, () -> refreshPlans(true));
+			if (!result.isStaleCache() && selected == GpPilotClient.Tab.PLAN)
+			{
+				header.setFailed(true);
+				header.setLoading(false);
+			}
+			return;
+		}
+		planResponse = result.getValue();
+		planFailed = false;
+		if (!result.isStaleCache()) planLastFetched = System.currentTimeMillis();
+		planTab.setResponse(planResponse, result.isStaleCache(), itemManager, () -> refreshPlans(true));
+		long updated = parseTime(planResponse.generatedAt);
+		if (updated == 0) updated = parseTime(planResponse.priceUpdatedAt);
+		if (selected == GpPilotClient.Tab.PLAN)
+		{
+			if (updated > 0) header.setUpdated(updated);
+			header.setFailed(planFailed);
+			header.setLoading(planLoading);
+		}
+		updateKpis();
 	}
 
 	private <T> void handleResult(TabState state, boolean append, String filterKey, long requestGeneration,
@@ -738,6 +903,18 @@ public final class GpPilotPanel extends PluginPanel
 
 	private void updateKpis()
 	{
+		if (selected == GpPilotClient.Tab.PLAN)
+		{
+			TimeArbitrageResponse.Opportunity top = planTab.getTopOpportunity();
+			Long net = top == null ? null : top.expectedNetGp != null ? top.expectedNetGp : top.avgNetGp;
+			kpis.setMetrics(new String[]{"Opportunities", "Top net", "Pilot"},
+				new String[]{Integer.toString(planTab.getOpportunityCount()),
+					net == null ? "—" : Format.signedProfit(net), planTab.isPilotActive() ? "Active" : "Off"},
+				new Color[]{planTab.getOpportunityCount() == 0 ? theme.DISABLED : theme.HIGHLIGHT,
+					net == null ? theme.DISABLED : net >= 0 ? theme.PROFIT : theme.LOSS,
+					planTab.isPilotActive() ? theme.ACCENT : theme.DISABLED});
+			return;
+		}
 		if (selected == GpPilotClient.Tab.SLOTS)
 		{
 			SlotTrackerService.View view = slotTrackerService.getView();
@@ -819,6 +996,7 @@ public final class GpPilotPanel extends PluginPanel
 	private static GpPilotClient.Tab parseTab(String value)
 	{
 		if ("Alch".equalsIgnoreCase(value) || "High Alch".equalsIgnoreCase(value)) return GpPilotClient.Tab.ALCH;
+		if ("Plan".equalsIgnoreCase(value)) return GpPilotClient.Tab.PLAN;
 		if ("Slots".equalsIgnoreCase(value)) return GpPilotClient.Tab.SLOTS;
 		if ("Flux".equalsIgnoreCase(value)) return GpPilotClient.Tab.FLUX;
 		if ("Alerts".equalsIgnoreCase(value)) return GpPilotClient.Tab.ALERTS;

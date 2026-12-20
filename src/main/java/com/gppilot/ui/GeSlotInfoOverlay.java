@@ -2,6 +2,7 @@ package com.gppilot.ui;
 
 import com.gppilot.GpPilotConfig;
 import com.gppilot.GpPilotPlugin;
+import com.gppilot.api.dto.TimeArbitrageResponse;
 import com.gppilot.slots.SlotTrackerService;
 import com.gppilot.slots.SlotTrackerService.SlotDisplay;
 import java.awt.Color;
@@ -11,6 +12,7 @@ import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.List;
+import java.util.function.Supplier;
 import net.runelite.api.Client;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPanel;
@@ -26,9 +28,11 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 	private final Client client;
 	private final GpPilotConfig config;
 	private final GpPilotTheme theme;
+	private final Supplier<TimeArbitrageResponse.Opportunity> activePlan;
 
 	public GeSlotInfoOverlay(GpPilotPlugin plugin, Client client, GeSlotHighlightOverlay slotOverlay,
-		GeRecommendationService recommendationService, GpPilotConfig config, GpPilotTheme theme)
+		GeRecommendationService recommendationService, GpPilotConfig config, GpPilotTheme theme,
+		Supplier<TimeArbitrageResponse.Opportunity> activePlan)
 	{
 		super(plugin);
 		this.client = client;
@@ -36,6 +40,7 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 		this.recommendationService = recommendationService;
 		this.config = config;
 		this.theme = theme;
+		this.activePlan = activePlan;
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.ABOVE_WIDGETS);
 		setPriority(PRIORITY_HIGH);
@@ -64,7 +69,7 @@ public final class GeSlotInfoOverlay extends OverlayPanel
 				.build());
 			addRows(GeSlotInfoFormatter.setupRows(setup.side, setup.price, setup.setupPrice,
 				setup.costBasis, view.priceUpdatedAt, config.slotCheckSeconds(),
-				System.currentTimeMillis(), view.failed, theme));
+				System.currentTimeMillis(), view.failed, activePlan.get(), setup.itemId, theme));
 			int extraRecommendationLines = addRecommendationRows(recommendation, graphics);
 			return renderOutsideGe(graphics, extraRecommendationLines);
 		}

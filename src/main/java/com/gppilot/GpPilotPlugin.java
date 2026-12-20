@@ -3,6 +3,7 @@ package com.gppilot;
 import com.gppilot.alerts.AlertService;
 import com.gppilot.api.GpPilotClient;
 import com.gppilot.api.dto.AlertItem;
+import com.gppilot.api.dto.TimeArbitrageResponse;
 import com.gppilot.slots.SlotTrackerService;
 import com.gppilot.ui.GePriceInputListener;
 import com.gppilot.ui.GeRecommendationService;
@@ -90,6 +91,7 @@ public class GpPilotPlugin extends Plugin
 	private SlotTrackerService slotTrackerService;
 	private GeSlotHighlightOverlay geSlotHighlightOverlay;
 	private GeSlotInfoOverlay geSlotInfoOverlay;
+	private volatile TimeArbitrageResponse.Opportunity activePlan;
 	private GeRecommendationService geRecommendationService;
 	private GePriceInputListener gePriceInputListener;
 	private GeSearchSuggestion geSearchSuggestion;
@@ -148,7 +150,7 @@ public class GpPilotPlugin extends Plugin
 		geSlotHighlightOverlay = new GeSlotHighlightOverlay(this, client, slotTrackerService, overlayTheme);
 		geRecommendationService = new GeRecommendationService(api);
 		geSlotInfoOverlay = new GeSlotInfoOverlay(this, client, geSlotHighlightOverlay,
-			geRecommendationService, config, overlayTheme);
+			geRecommendationService, config, overlayTheme, () -> activePlan);
 		overlayManager.add(geSlotHighlightOverlay);
 		overlayManager.add(geSlotInfoOverlay);
 		if (loggedIn) clientThread.invoke(slotTrackerService::onLogin);
@@ -159,7 +161,12 @@ public class GpPilotPlugin extends Plugin
 			}
 			GpPilotPanel createdPanel = new GpPilotPanel(api, config, configManager, itemManager,
 				new GpPilotTheme(), executor, slotTrackerService, itemIconLoader,
-				this::selectItemForGeSearch);
+				this::selectItemForGeSearch,
+				plan -> {
+					GePriceInputListener listener = gePriceInputListener;
+					activePlan = plan;
+					if (listener != null) listener.setPilotPlan(plan);
+				});
 			NavigationButton button = NavigationButton.builder()
 				.tooltip("GpPilot")
 				.icon(loadIcon())

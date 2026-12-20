@@ -4,15 +4,18 @@ GpPilot is a desktop RuneLite side panel for informational Grand Exchange data:
 
 - **Flips** — browse potential margins, profit, ROI, volume, limits, and market signals.
 - **High Alch** — compare alchemy cost, per-cast profit, ROI, hourly estimate, and nature rune assumptions.
-- **Flux** — review recent price movement, volume spikes, and dump/pump signals.
+- **Flux** — review recent price movement, volume spikes, dump/pump signals, and the nested **Plan** tab for public arbitrage opportunities.
+- **Plan** — browse public time-arbitrage opportunities and optionally activate a manual Pilot for a selected plan.
 - **Slots** — compare your locally read GE offers with public prices (opt-in).
 - **Alerts** — optionally poll for flip, alch, dump, and pump alerts and show desktop/chat notifications.
 
 ## Data source and privacy
 
-Market data comes from the RuneScape Wiki through the GpPilot public API at `https://gppilot.lovable.app`. Requests contain only selected filters and alert criteria. GpPilot does not transmit a player's RSN, account hash, bank, or location. Requests to the third-party API reveal the requester's IP address; auto-refresh, alert polling, and the slot tracker are opt-in.
+Market data comes from the RuneScape Wiki through the GpPilot public API at `https://gppilot.lovable.app`. Requests contain selected filters, item IDs, or alert criteria; the Plan tab fetches the same public opportunity feed for everyone and does not upload the selected plan. GpPilot does not transmit a player's RSN, account hash, bank, or location. Requests to the third-party API reveal the requester's IP address; auto-refresh, alert polling, and the slot tracker are opt-in.
 
 **Informational only. GpPilot never submits, buys, sells, or cancels an offer.** When GE slot tracking is enabled, the configurable GE entry hotkey (default `E`) fills the current market quote in an already-open GE price prompt, or the 4-hour buy limit in a buy quantity prompt; you must review and confirm the offer yourself. Right-clicking a result queues it as a clickable suggestion for in-game GE item-search screens. The most recently selected item remains queued until you right-click another item or disable the plugin. Open a GE item search and click the GpPilot item row to select it; GpPilot does not trigger the selection or submit an offer. Volume represents observed trading and does not guarantee a fill. Flip `netProfit` already accounts for GE tax; the plugin does not subtract tax a second time. High alchemy has no GE tax.
+
+The Plan tab loads public historical time-arbitrage opportunities when opened. Expanding an opportunity exposes its estimates and a **Pilot** toggle. While Pilot is active, pressing `E` in an open GE price prompt for that plan's item fills its expected buy or sell price; it does not fill or submit an offer automatically. Pilot prices remain estimates, not guaranteed fills or earnings.
 
 ## GE slot tracker
 
@@ -22,7 +25,7 @@ The tracker and its notifications can be configured independently. The tracker a
 
 GpPilot also keeps a local weighted-average cost basis from buy fills it observes, saves it to the active RuneLite profile, and reduces it as sell fills complete. The GE preview estimates profit after tax using your entered buy/sell price and this tracked basis. Items bought before GpPilot observed their offer, or outside the GE, have an unknown cost basis and are not assigned a guessed profit. These estimates are informational and do not guarantee a sale or fill.
 
-The tracker requires the public `/api/public/prices` endpoint described in the build guide's website-repository E1 step. Enabling AI recommendations additionally requires `/api/public/recommendation`. Alert and panel polling remain independently opt-in.
+The tracker requires the public `/api/public/prices` endpoint described in the build guide's website-repository E1 step. The Plan tab uses the public `/api/public/time-arbitrage` endpoint. Enabling AI recommendations additionally requires `/api/public/recommendation`. Alert and panel polling remain independently opt-in.
 
 ## Settings
 

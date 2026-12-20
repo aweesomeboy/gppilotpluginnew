@@ -1,6 +1,7 @@
 package com.gppilot.ui;
 
 import com.gppilot.api.dto.PriceItem;
+import com.gppilot.api.dto.TimeArbitrageResponse;
 import com.gppilot.slots.SlotCostBasisLedger;
 import com.gppilot.slots.SlotSnapshot;
 import com.gppilot.slots.SlotStatus;
@@ -135,6 +136,25 @@ public class GeSlotInfoFormatterTest
 		assertEquals("BUY", GeSlotHighlightOverlay.setupSide(0));
 		assertEquals("SELL", GeSlotHighlightOverlay.setupSide(1));
 		assertEquals(null, GeSlotHighlightOverlay.setupSide(2));
+	}
+
+	@Test
+	public void showsMatchingPilotPlanBuyAndSellHoursInSetupInfobox()
+	{
+		GpPilotTheme theme = new GpPilotTheme();
+		TimeArbitrageResponse.Opportunity plan = new TimeArbitrageResponse.Opportunity();
+		plan.id = 4151;
+		plan.buyHour = 6;
+		plan.sellHour = 14;
+		PriceItem price = new PriceItem();
+		price.instantSellPrice = 100L;
+		price.instantBuyPrice = 125L;
+
+		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.setupRows("SELL", price, 130,
+			null, 980_000L, 60, 1_000_000L, false, plan, 4151, theme);
+
+		assertEquals("06:00 UTC", value(rows, "Buy time"));
+		assertEquals("14:00 UTC", value(rows, "Sell time"));
 	}
 
 	@Test

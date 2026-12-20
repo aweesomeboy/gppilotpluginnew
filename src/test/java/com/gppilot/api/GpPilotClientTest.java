@@ -6,6 +6,7 @@ import com.gppilot.api.dto.FlipItem;
 import com.gppilot.api.dto.FluxItem;
 import com.gppilot.api.dto.PageResponse;
 import com.gppilot.api.dto.PriceResponse;
+import com.gppilot.api.dto.TimeArbitrageResponse;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import java.io.IOException;
@@ -13,6 +14,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Collections;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -79,6 +81,13 @@ public class GpPilotClientTest
 	}
 
 	@Test
+	public void buildsPlanFeedUrlWithoutQueryParameters()
+	{
+		assertEquals("https://gppilot.lovable.app/api/public/time-arbitrage",
+			client.buildUrl("time-arbitrage", Collections.emptyMap()).toString());
+	}
+
+	@Test
 	public void omitsNonFiniteAndFractionalIntegerFilters()
 	{
 		Map<String, Object> parameters = new LinkedHashMap<>();
@@ -122,6 +131,22 @@ public class GpPilotClientTest
 		assertEquals(Long.valueOf(2520), prices.items.get(0).instantBuyPrice);
 		assertEquals(Long.valueOf(1767225540), prices.items.get(0).instantSellTime);
 		assertEquals(Integer.valueOf(999999), prices.missingIds.get(0));
+	}
+
+	@Test
+	public void parsesPublicArbitragePlansAndOptionalPrices()
+	{
+		String json = "{\"generatedAt\":\"2026-12-19T16:00:00Z\",\"priceUpdatedAt\":\"2026-12-19T15:00:00Z\","
+			+ "\"stale\":false,\"total\":1,\"count\":1,\"items\":[{\"id\":4151,\"name\":\"Abyssal whip\","
+			+ "\"expectedBuyGp\":1200000,\"expectedSellGp\":1240000,\"avgNetGp\":18000,\"avgNetPct\":1.5,"
+			+ "\"trades\":40,\"wins\":30,\"buyLimit\":70,\"volume24h\":1000}]}";
+		TimeArbitrageResponse response = new Gson().fromJson(json, TimeArbitrageResponse.class);
+
+		assertEquals(Integer.valueOf(1), response.count);
+		assertEquals(Integer.valueOf(4151), response.items.get(0).id);
+		assertEquals(Long.valueOf(1_200_000), response.items.get(0).expectedBuyGp);
+		assertEquals(Long.valueOf(1_240_000), response.items.get(0).expectedSellGp);
+		assertNull(response.items.get(0).expectedNetGp);
 	}
 
 	private static String read(String name) throws IOException

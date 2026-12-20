@@ -137,6 +137,14 @@ public final class PanelTab extends JButton
 			g.drawLine(x + 5, y + 7, x + 13, y + 7);
 			g.drawLine(x + 5, y + 11, x + 13, y + 11);
 		}
+		else if (tab == GpPilotClient.Tab.PLAN)
+		{
+			g.setColor(selected ? theme.HIGHLIGHT : theme.DISABLED);
+			g.drawRoundRect(x + 3, y + 2, 12, 15, 2, 2);
+			g.drawLine(x + 6, y + 6, x + 12, y + 6);
+			g.drawLine(x + 6, y + 9, x + 12, y + 9);
+			g.drawLine(x + 6, y + 12, x + 10, y + 12);
+		}
 		else
 		{
 			g.setColor(selected ? theme.HIGHLIGHT : theme.DISABLED);

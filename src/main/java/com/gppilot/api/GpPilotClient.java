@@ -5,6 +5,7 @@ import com.gppilot.api.dto.ApiErrorBody;
 import com.gppilot.api.dto.PageResponse;
 import com.gppilot.api.dto.PriceResponse;
 import com.gppilot.api.dto.RecommendationResponse;
+import com.gppilot.api.dto.TimeArbitrageResponse;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import com.google.gson.reflect.TypeToken;
@@ -56,7 +57,7 @@ public final class GpPilotClient
 
 	public enum Tab
 	{
-		FLIPS, ALCH, FLUX, SLOTS, ALERTS
+		FLIPS, ALCH, FLUX, PLAN, SLOTS, ALERTS
 	}
 
 	private static final Map<String, Set<String>> ENUMS = new LinkedHashMap<>();
@@ -91,6 +92,7 @@ public final class GpPilotClient
 			"minLimit", "minBudgetedProfit", "minSpike", "minRoi", "maxRoi", "minVolume", "maxVolume",
 			"minPrice", "maxPrice", "minChange", "maxChange", "include", "exclude"));
 		PARAMS.put("prices", set("ids"));
+		PARAMS.put("time-arbitrage", set());
 	}
 
 	private final OkHttpClient client;
@@ -163,6 +165,11 @@ public final class GpPilotClient
 	public void fetchAlerts(Map<String, ?> parameters, Consumer<ApiResult<AlertResponse>> callback)
 	{
 		fetch(Tab.ALERTS, "alerts", parameters, AlertResponse.class, callback);
+	}
+
+	public void fetchTimeArbitrage(Consumer<ApiResult<TimeArbitrageResponse>> callback)
+	{
+		fetch(Tab.PLAN, "time-arbitrage", Collections.emptyMap(), TimeArbitrageResponse.class, callback);
 	}
 
 	public void fetchPrices(Set<Integer> ids, Consumer<ApiResult<PriceResponse>> callback)

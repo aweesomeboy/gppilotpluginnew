@@ -57,6 +57,16 @@ final class GeSlotInfoFormatter
 		SlotCostBasisLedger.CostBasis costBasis, long priceUpdatedAt, int refreshSeconds,
 		long nowMillis, boolean priceFailed, GpPilotTheme theme)
 	{
+		return setupRows(side, price, setupPrice, costBasis, priceUpdatedAt, refreshSeconds,
+			nowMillis, priceFailed, null, -1, theme);
+	}
+
+	static List<Row> setupRows(String side, PriceItem price, long setupPrice,
+		SlotCostBasisLedger.CostBasis costBasis, long priceUpdatedAt, int refreshSeconds,
+		long nowMillis, boolean priceFailed,
+		com.gppilot.api.dto.TimeArbitrageResponse.Opportunity plan, int itemId,
+		GpPilotTheme theme)
+	{
 		List<Row> rows = new ArrayList<>();
 		boolean isBuy = "BUY".equals(side);
 		long effectivePrice = setupPrice;
@@ -84,11 +94,25 @@ final class GeSlotInfoFormatter
 		{
 			rows.add(new Row("Cost basis", costBasisText(costBasis), theme.BODY));
 		}
+		if (plan != null && plan.id != null && plan.id == itemId)
+		{
+			rows.add(new Row("Buy time", planHour(plan.buyHour), theme.BODY));
+			rows.add(new Row("Sell time", planHour(plan.sellHour), theme.BODY));
+		}
 		rows.add(new Row("Liquidity (5m / 24h)", price == null ? "— / —"
 			: Format.exactNumber(price.volume5m) + " / " + Format.exactNumber(price.volume24h), theme.BODY));
 		rows.add(new Row("Next refresh", nextRefresh(priceUpdatedAt, refreshSeconds, nowMillis, priceFailed),
 			theme.SECONDARY));
 		return Collections.unmodifiableList(rows);
+	}
+
+	private static String planHour(Integer hour)
+	{
+		if (hour == null || hour < 0 || hour > 23)
+		{
+			return "—";
+		}
+		return String.format(java.util.Locale.ROOT, "%02d:00 UTC", hour);
 	}
 
 	static Long projectedBuyNet(PriceItem price, long buyPrice)

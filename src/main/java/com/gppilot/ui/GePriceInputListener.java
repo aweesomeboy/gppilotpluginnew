@@ -2,6 +2,7 @@ package com.gppilot.ui;
 
 import com.gppilot.GpPilotConfig;
 import com.gppilot.api.dto.PriceItem;
+import com.gppilot.api.dto.TimeArbitrageResponse;
 import com.gppilot.slots.SlotTrackerService;
 import java.awt.event.KeyEvent;
 import java.util.Collections;
@@ -30,6 +31,7 @@ public final class GePriceInputListener implements KeyListener
 	private final SlotTrackerService slotTrackerService;
 	private final Notifier notifier;
 	private volatile InputContext currentInput;
+	private volatile PilotPlan pilotPlan;
 	private volatile boolean consumeNextTyped;
 
 	public GePriceInputListener(Client client, ClientThread clientThread, GpPilotConfig config,
@@ -42,9 +44,18 @@ public final class GePriceInputListener implements KeyListener
 		this.notifier = notifier;
 	}
 
+	public void setPilotPlan(TimeArbitrageResponse.Opportunity opportunity)
+	{
+		pilotPlan = opportunity == null || opportunity.id == null || opportunity.id <= 0
+			? null : new PilotPlan(opportunity.id, opportunity.name,
+				positiveValue(opportunity.expectedBuyGp), positiveValue(opportunity.expectedSellGp));
+	}
+
 	public void updateInputState()
 	{
-		if (!config.slotTrackerEnabled() || client.getGameState() != GameState.LOGGED_IN)
+		PilotPlan activePlan = pilotPlan;
+		if ((!config.slotTrackerEnabled() && activePlan == null)
+			|| client.getGameState() != GameState.LOGGED_IN)
 		{
 			currentInput = null;
 			return;
@@ -79,12 +90,27 @@ public final class GePriceInputListener implements KeyListener
 			return;
 		}
 
-		slotTrackerService.setSetupItemId(itemId);
-		PriceItem quote = slotTrackerService.getPrice(itemId);
-		long value = inputType == InputType.PRICE
-			? priceForSetup(quote, offerType == 1)
-			: quantityForSetup(quote, offerType == 1);
-		currentInput = new InputContext(itemId, offerType, inputType, value);
+		PriceItem quote = null;
+		if (config.slotTrackerEnabled())
+		{
+			slotTrackerService.setSetupItemId(itemId);
+			quote = slotTrackerService.getPrice(itemId);
+		}
+		boolean pilotMismatch = activePlan != null && activePlan.itemId != itemId;
+		long value;
+		if (activePlan != null)
+		{
+			value = pilotMismatch ? 0 : inputType == InputType.PRICE
+				? pilotPriceForSetup(activePlan, offerType == 1)
+				: quantityForSetup(quote, offerType == 1);
+		}
+		else
+		{
+			value = inputType == InputType.PRICE
+				? priceForSetup(quote, offerType == 1)
+				: quantityForSetup(quote, offerType == 1);
+		}
+		currentInput = new InputContext(itemId, offerType, inputType, value, activePlan, pilotMismatch);
 	}
 
 	@Override
@@ -92,16 +118,25 @@ public final class GePriceInputListener implements KeyListener
 	{
 		InputContext selected = currentInput;
 		Keybind hotkey = config.slotPriceHotkey();
-		if (selected == null || !config.slotTrackerEnabled() || hotkey == null || !hotkey.matches(event))
+		if (selected == null || !config.slotTrackerEnabled() && selected.pilotPlan == null
+			|| selected.pilotPlan != pilotPlan || hotkey == null || !hotkey.matches(event))
 		{
 			return;
 		}
 
 		consumeNextTyped = true;
 		event.consume();
+		if (selected.pilotMismatch)
+		{
+			notifier.notify("GpPilot: active plan is for " + selected.pilotPlan.name
+				+ "; select that item in the Grand Exchange");
+			return;
+		}
 		if (selected.value <= 0)
 		{
-			notifier.notify(selected.inputType == InputType.PRICE
+			notifier.notify(selected.pilotPlan != null && selected.inputType == InputType.PRICE
+				? "GpPilot: this plan has no expected " + (selected.offerType == 1 ? "sell" : "buy") + " price"
+				: selected.inputType == InputType.PRICE
 				? "GpPilot: waiting for a market price for this item"
 				: "GpPilot: waiting for the buy limit for this item");
 			return;
@@ -145,6 +180,26 @@ public final class GePriceInputListener implements KeyListener
 		return quote.buyLimit4h;
 	}
 
+	static long pilotPriceForSetup(TimeArbitrageResponse.Opportunity opportunity, boolean isSell)
+	{
+		if (opportunity == null)
+		{
+			return 0;
+		}
+		Long price = isSell ? opportunity.expectedSellGp : opportunity.expectedBuyGp;
+		return price == null || price <= 0 ? 0 : price;
+	}
+
+	private static long pilotPriceForSetup(PilotPlan plan, boolean isSell)
+	{
+		return isSell ? plan.expectedSellGp : plan.expectedBuyGp;
+	}
+
+	private static long positiveValue(Long value)
+	{
+		return value == null || value <= 0 ? 0 : value;
+	}
+
 	private void fillIfStillInPrompt(InputContext selected)
 	{
 		InputContext latest = currentInput;
@@ -152,6 +207,7 @@ public final class GePriceInputListener implements KeyListener
 		Widget input = client.getWidget(InterfaceID.Chatbox.MES_TEXT2);
 		if (latest == null || latest.itemId != selected.itemId || latest.offerType != selected.offerType
 			|| latest.inputType != selected.inputType
+			|| latest.pilotPlan != selected.pilotPlan
 			|| setup == null || setup.isHidden() || input == null || input.isHidden()
 			|| !chatboxPromptHas(input, selected.inputType)
 			|| client.getVarpValue(VarPlayerID.TRADINGPOST_SEARCH) != selected.itemId
@@ -162,7 +218,9 @@ public final class GePriceInputListener implements KeyListener
 
 		if (latest.value <= 0)
 		{
-			notifier.notify(selected.inputType == InputType.PRICE
+			notifier.notify(selected.pilotPlan != null && selected.inputType == InputType.PRICE
+				? "GpPilot: this plan has no expected " + (selected.offerType == 1 ? "sell" : "buy") + " price"
+				: selected.inputType == InputType.PRICE
 				? "GpPilot: waiting for a market price for this item"
 				: "GpPilot: waiting for the buy limit for this item");
 			return;
@@ -171,8 +229,9 @@ public final class GePriceInputListener implements KeyListener
 		String value = Long.toString(latest.value);
 		input.setText(value + "*");
 		client.setVarcStrValue(VarClientID.MESLAYERINPUT, value);
-		log.debug("Filled GE {} input for item {} from the latest market data",
-			selected.inputType.name().toLowerCase(Locale.ROOT), selected.itemId);
+		log.debug("Filled GE {} input for item {} from {}",
+			selected.inputType.name().toLowerCase(Locale.ROOT), selected.itemId,
+			selected.pilotPlan == null ? "market data" : "the active plan");
 	}
 
 	private static InputType inputTypeFor(Widget input)
@@ -265,13 +324,34 @@ public final class GePriceInputListener implements KeyListener
 		private final int offerType;
 		private final InputType inputType;
 		private final long value;
+		private final PilotPlan pilotPlan;
+		private final boolean pilotMismatch;
 
-		private InputContext(int itemId, int offerType, InputType inputType, long value)
+		private InputContext(int itemId, int offerType, InputType inputType, long value,
+			PilotPlan pilotPlan, boolean pilotMismatch)
 		{
 			this.itemId = itemId;
 			this.offerType = offerType;
 			this.inputType = inputType;
 			this.value = value;
+			this.pilotPlan = pilotPlan;
+			this.pilotMismatch = pilotMismatch;
+		}
+	}
+
+	private static final class PilotPlan
+	{
+		private final int itemId;
+		private final String name;
+		private final long expectedBuyGp;
+		private final long expectedSellGp;
+
+		private PilotPlan(int itemId, String name, long expectedBuyGp, long expectedSellGp)
+		{
+			this.itemId = itemId;
+			this.name = name == null || name.trim().isEmpty() ? "selected item" : name;
+			this.expectedBuyGp = expectedBuyGp;
+			this.expectedSellGp = expectedSellGp;
 		}
 	}
 }

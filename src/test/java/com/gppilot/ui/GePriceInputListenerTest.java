@@ -1,6 +1,7 @@
 package com.gppilot.ui;
 
 import com.gppilot.api.dto.PriceItem;
+import com.gppilot.api.dto.TimeArbitrageResponse;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -28,6 +29,28 @@ public class GePriceInputListenerTest
 		assertEquals(0L, GePriceInputListener.priceForSetup(null, false));
 		assertEquals(0L, GePriceInputListener.priceForSetup(quote, false));
 		assertEquals(0L, GePriceInputListener.priceForSetup(quote, true));
+	}
+
+	@Test
+	public void usesActivePlanBuyAndSellPrices()
+	{
+		TimeArbitrageResponse.Opportunity plan = new TimeArbitrageResponse.Opportunity();
+		plan.expectedBuyGp = 1_200_000L;
+		plan.expectedSellGp = 1_240_000L;
+
+		assertEquals(1_200_000L, GePriceInputListener.pilotPriceForSetup(plan, false));
+		assertEquals(1_240_000L, GePriceInputListener.pilotPriceForSetup(plan, true));
+	}
+
+	@Test
+	public void missingOrInvalidPlanPriceDoesNotFillAnInput()
+	{
+		TimeArbitrageResponse.Opportunity plan = new TimeArbitrageResponse.Opportunity();
+		plan.expectedBuyGp = 0L;
+
+		assertEquals(0L, GePriceInputListener.pilotPriceForSetup(null, false));
+		assertEquals(0L, GePriceInputListener.pilotPriceForSetup(plan, false));
+		assertEquals(0L, GePriceInputListener.pilotPriceForSetup(plan, true));
 	}
 
 	@Test

@@ -96,8 +96,8 @@ final class GeSlotInfoFormatter
 		}
 		if (plan != null && plan.id != null && plan.id == itemId)
 		{
-			rows.add(new Row("Buy time", planHour(plan.buyHour), theme.BODY));
-			rows.add(new Row("Sell time", planHour(plan.sellHour), theme.BODY));
+			rows.add(new Row("Est. buy time", planHour(plan.buyHour), theme.BODY));
+			rows.add(new Row("Est. sell time", planHour(plan.sellHour), theme.BODY));
 		}
 		rows.add(new Row("Liquidity (5m / 24h)", price == null ? "— / —"
 			: Format.exactNumber(price.volume5m) + " / " + Format.exactNumber(price.volume24h), theme.BODY));

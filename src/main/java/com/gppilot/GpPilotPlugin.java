@@ -17,6 +17,9 @@ import com.google.gson.Gson;
 import com.google.inject.Provides;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -91,7 +94,7 @@ public class GpPilotPlugin extends Plugin
 	private SlotTrackerService slotTrackerService;
 	private GeSlotHighlightOverlay geSlotHighlightOverlay;
 	private GeSlotInfoOverlay geSlotInfoOverlay;
-	private volatile TimeArbitrageResponse.Opportunity activePlan;
+	private volatile Map<Integer, TimeArbitrageResponse.Opportunity> plansByItemId = Collections.emptyMap();
 	private GeRecommendationService geRecommendationService;
 	private GePriceInputListener gePriceInputListener;
 	private GeSearchSuggestion geSearchSuggestion;
@@ -150,7 +153,7 @@ public class GpPilotPlugin extends Plugin
 		geSlotHighlightOverlay = new GeSlotHighlightOverlay(this, client, slotTrackerService, overlayTheme);
 		geRecommendationService = new GeRecommendationService(api);
 		geSlotInfoOverlay = new GeSlotInfoOverlay(this, client, geSlotHighlightOverlay,
-			geRecommendationService, config, overlayTheme, () -> activePlan);
+			geRecommendationService, config, overlayTheme, itemId -> plansByItemId.get(itemId));
 		overlayManager.add(geSlotHighlightOverlay);
 		overlayManager.add(geSlotInfoOverlay);
 		if (loggedIn) clientThread.invoke(slotTrackerService::onLogin);
@@ -164,8 +167,11 @@ public class GpPilotPlugin extends Plugin
 				this::selectItemForGeSearch,
 				plan -> {
 					GePriceInputListener listener = gePriceInputListener;
-					activePlan = plan;
 					if (listener != null) listener.setPilotPlan(plan);
+				},
+				plans -> {
+					if (stopped) return;
+					plansByItemId = indexPlans(plans);
 				});
 			NavigationButton button = NavigationButton.builder()
 				.tooltip("GpPilot")
@@ -196,6 +202,7 @@ public class GpPilotPlugin extends Plugin
 	protected void shutDown()
 	{
 		stopped = true;
+		plansByItemId = Collections.emptyMap();
 		if (geSlotInfoOverlay != null)
 		{
 			overlayManager.remove(geSlotInfoOverlay);
@@ -304,6 +311,20 @@ public class GpPilotPlugin extends Plugin
 		{
 			suggestion.selectItem(itemId, itemName);
 		}
+	}
+
+	static Map<Integer, TimeArbitrageResponse.Opportunity> indexPlans(
+		java.util.List<TimeArbitrageResponse.Opportunity> plans)
+	{
+		Map<Integer, TimeArbitrageResponse.Opportunity> byId = new HashMap<>();
+		if (plans != null)
+		{
+			for (TimeArbitrageResponse.Opportunity plan : plans)
+			{
+				if (plan != null && plan.id != null && plan.id > 0) byId.put(plan.id, plan);
+			}
+		}
+		return Collections.unmodifiableMap(byId);
 	}
 
 	@Subscribe

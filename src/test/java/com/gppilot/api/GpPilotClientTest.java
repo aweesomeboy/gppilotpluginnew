@@ -147,7 +147,10 @@ public class GpPilotClientTest
 			+ "\"stale\":false,\"total\":1,\"count\":1,\"items\":[{\"id\":4151,\"name\":\"Abyssal whip\","
 			+ "\"avgNetGp\":1.07,\"expectedBuyGp\":1.07,\"expectedSellGp\":2.23,"
 			+ "\"expectedNetGp\":0.16,\"expectedNetPct\":14.95,\"perLimit\":11.2,"
-			+ "\"trades\":40,\"wins\":30,\"winPct\":75,"
+			+ "\"trades\":40,\"wins\":30,\"winPct\":75,\"confidenceScore\":88,"
+			+ "\"qualityScore\":86,\"trainingCycles\":53,\"holdHours\":6,"
+			+ "\"worstNetPct\":-8.5,\"averageLossPct\":-3.1,\"lostOver5Count\":2,"
+			+ "\"lostOver5Pct\":5.0,\"last14\":[\"win\",\"loss\",\"none\"],"
 			+ "\"buyLimit\":70,\"volume24h\":1000,\"buyHour\":20,\"sellHour\":21}]}";
 		TimeArbitrageResponse response = new Gson().fromJson(json, TimeArbitrageResponse.class);
 
@@ -160,6 +163,14 @@ public class GpPilotClientTest
 		assertEquals(Double.valueOf(11.2), response.items.get(0).perLimit);
 		assertEquals(Double.valueOf(14.95), response.items.get(0).expectedNetPct);
 		assertEquals(Double.valueOf(75), response.items.get(0).winPct);
+		assertEquals(Integer.valueOf(88), response.items.get(0).confidenceScore);
+		assertEquals(Integer.valueOf(86), response.items.get(0).qualityScore);
+		assertEquals(Integer.valueOf(53), response.items.get(0).trainingCycles);
+		assertEquals(Integer.valueOf(6), response.items.get(0).holdHours);
+		assertEquals(Double.valueOf(-8.5), response.items.get(0).worstNetPct);
+		assertEquals(Double.valueOf(-3.1), response.items.get(0).averageLossPct);
+		assertEquals(Integer.valueOf(2), response.items.get(0).lostOver5Count);
+		assertEquals("loss", response.items.get(0).last14.get(1));
 		assertEquals(Integer.valueOf(20), response.items.get(0).buyHour);
 	}
 

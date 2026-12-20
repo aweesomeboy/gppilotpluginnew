@@ -40,6 +40,10 @@ public class TimeArbitrageResponse
 		public Integer lostOver5Count;
 		public Double lostOver5Pct;
 		public Double averageLossPct;
+		public Integer confidenceScore;
+		public Integer trainingCycles;
+		public Integer holdHours;
+		public Integer qualityScore;
 		public Integer buyHour;
 		public Integer sellHour;
 		public Double expectedBuyGp;

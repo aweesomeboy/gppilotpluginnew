@@ -97,7 +97,8 @@ public final class GpPilotPanel extends PluginPanel
 		ItemManager itemManager, GpPilotTheme theme, java.util.concurrent.ScheduledExecutorService executor,
 		SlotTrackerService slotTrackerService, ItemIconLoader iconLoader,
 		BiConsumer<Integer, String> onSearchInGrandExchange,
-		Consumer<TimeArbitrageResponse.Opportunity> onPilotChange)
+		Consumer<TimeArbitrageResponse.Opportunity> onPilotChange,
+		Consumer<List<TimeArbitrageResponse.Opportunity>> onPlansUpdated)
 	{
 		super(false);
 		this.api = api;
@@ -115,7 +116,7 @@ public final class GpPilotPanel extends PluginPanel
 		setPreferredSize(new Dimension(PluginPanel.PANEL_WIDTH, 570));
 		kpis = new KpiStrip(theme);
 		slotsTab = new SlotsTab(theme, itemManager, configManager);
-		planTab = new PlanListTab(theme, itemManager, onPilotChange);
+		planTab = new PlanListTab(theme, itemManager, onPilotChange, onPlansUpdated);
 		addHierarchyListener(event -> {
 			if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing())
 			{
@@ -452,7 +453,8 @@ public final class GpPilotPanel extends PluginPanel
 			header.setLoading(planLoading);
 			if (planLastFetched > 0)
 			{
-				long updated = planResponse == null ? 0 : parseTime(planResponse.generatedAt);
+				long updated = planResponse == null ? 0 : parseTime(planResponse.priceUpdatedAt);
+				if (updated == 0 && planResponse != null) updated = parseTime(planResponse.generatedAt);
 				header.setUpdated(updated > 0 ? updated : planLastFetched);
 				header.setFailed(planFailed || planStaleCache
 					|| planResponse != null && Boolean.TRUE.equals(planResponse.stale));
@@ -648,8 +650,8 @@ public final class GpPilotPanel extends PluginPanel
 			planLastFetched = System.currentTimeMillis();
 		}
 		planTab.setResponse(planResponse, result.isStaleCache(), itemManager, () -> refreshPlans(true));
-		long updated = parseTime(planResponse.generatedAt);
-		if (updated == 0) updated = parseTime(planResponse.priceUpdatedAt);
+		long updated = parseTime(planResponse.priceUpdatedAt);
+		if (updated == 0) updated = parseTime(planResponse.generatedAt);
 		if (selected == GpPilotClient.Tab.PLAN)
 		{
 			if (updated > 0) header.setUpdated(updated);
@@ -894,7 +896,7 @@ public final class GpPilotPanel extends PluginPanel
 			Double net = top == null ? null : top.expectedNetGp != null ? top.expectedNetGp : top.avgNetGp;
 			kpis.setMetrics(new String[]{"Opportunities", "Top net", "Pilot"},
 				new String[]{Integer.toString(planTab.getOpportunityCount()),
-					net == null ? "—" : Format.signedProfit(net), planTab.isPilotActive() ? "Active" : "Off"},
+					PlanListTab.signedGp(net), planTab.isPilotActive() ? "Active" : "Off"},
 				new Color[]{planTab.getOpportunityCount() == 0 ? theme.DISABLED : theme.HIGHLIGHT,
 					net == null ? theme.DISABLED : net >= 0 ? theme.PROFIT : theme.LOSS,
 					planTab.isPilotActive() ? theme.ACCENT : theme.DISABLED});

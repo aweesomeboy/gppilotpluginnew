@@ -9,6 +9,7 @@ import java.awt.Color;
 import java.util.List;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 public class GeSlotInfoFormatterTest
 {
@@ -139,7 +140,7 @@ public class GeSlotInfoFormatterTest
 	}
 
 	@Test
-	public void showsMatchingPilotPlanBuyAndSellHoursInSetupInfobox()
+	public void showsMatchingPlanBuyAndSellHoursInSetupInfobox()
 	{
 		GpPilotTheme theme = new GpPilotTheme();
 		TimeArbitrageResponse.Opportunity plan = new TimeArbitrageResponse.Opportunity();
@@ -153,8 +154,12 @@ public class GeSlotInfoFormatterTest
 		List<GeSlotInfoFormatter.Row> rows = GeSlotInfoFormatter.setupRows("SELL", price, 130,
 			null, 980_000L, 60, 1_000_000L, false, plan, 4151, theme);
 
-		assertEquals("06:00 UTC", value(rows, "Buy time"));
-		assertEquals("14:00 UTC", value(rows, "Sell time"));
+		assertEquals("06:00 UTC", value(rows, "Est. buy time"));
+		assertEquals("14:00 UTC", value(rows, "Est. sell time"));
+
+		List<GeSlotInfoFormatter.Row> otherItemRows = GeSlotInfoFormatter.setupRows("SELL", price, 130,
+			null, 980_000L, 60, 1_000_000L, false, plan, 4152, theme);
+		assertNull(otherItemRows.stream().filter(row -> "Est. buy time".equals(row.label)).findFirst().orElse(null));
 	}
 
 	@Test

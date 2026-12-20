@@ -203,7 +203,7 @@ public final class GePriceInputListener implements KeyListener
 
 	private static long positiveValue(Double value)
 	{
-		return value == null || value <= 0 ? 0 : value.longValue();
+		return value == null || !Double.isFinite(value) || value <= 0 ? 0 : value.longValue();
 	}
 
 	private void fillIfStillInPrompt(InputContext selected)

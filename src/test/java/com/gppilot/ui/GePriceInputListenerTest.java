@@ -65,6 +65,15 @@ public class GePriceInputListenerTest
 	}
 
 	@Test
+	public void doesNotUseFractionalPricesThatTruncateToZero()
+	{
+		TimeArbitrageResponse.Opportunity plan = new TimeArbitrageResponse.Opportunity();
+		plan.expectedBuyGp = 0.07;
+
+		assertEquals(0L, GePriceInputListener.pilotPriceForSetup(plan, false));
+	}
+
+	@Test
 	public void pilotOnlyHotkeyDoesNotConsumeBuyQuantityPrompt()
 	{
 		assertTrue(GePriceInputListener.handlesHotkeyInput(false, true,

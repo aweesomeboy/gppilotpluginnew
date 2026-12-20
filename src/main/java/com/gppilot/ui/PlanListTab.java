@@ -313,12 +313,12 @@ public final class PlanListTab extends JPanel
 		facts.add(content);
 	}
 
-	private static boolean positive(Long value)
+	private static boolean positive(Double value)
 	{
 		return value != null && value > 0;
 	}
 
-	private static String gp(Long value)
+	private static String gp(Double value)
 	{
 		return value == null || value <= 0 ? "—" : Format.exactGp(value);
 	}

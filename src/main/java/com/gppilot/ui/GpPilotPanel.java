@@ -891,7 +891,7 @@ public final class GpPilotPanel extends PluginPanel
 		if (selected == GpPilotClient.Tab.PLAN)
 		{
 			TimeArbitrageResponse.Opportunity top = planTab.getTopOpportunity();
-			Long net = top == null ? null : top.expectedNetGp != null ? top.expectedNetGp : top.avgNetGp;
+			Double net = top == null ? null : top.expectedNetGp != null ? top.expectedNetGp : top.avgNetGp;
 			kpis.setMetrics(new String[]{"Opportunities", "Top net", "Pilot"},
 				new String[]{Integer.toString(planTab.getOpportunityCount()),
 					net == null ? "—" : Format.signedProfit(net), planTab.isPilotActive() ? "Active" : "Off"},

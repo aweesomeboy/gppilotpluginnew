@@ -35,8 +35,8 @@ public class GePriceInputListenerTest
 	public void usesActivePlanBuyAndSellPrices()
 	{
 		TimeArbitrageResponse.Opportunity plan = new TimeArbitrageResponse.Opportunity();
-		plan.expectedBuyGp = 1_200_000L;
-		plan.expectedSellGp = 1_240_000L;
+		plan.expectedBuyGp = 1_200_000.0;
+		plan.expectedSellGp = 1_240_000.0;
 
 		assertEquals(1_200_000L, GePriceInputListener.pilotPriceForSetup(plan, false));
 		assertEquals(1_240_000L, GePriceInputListener.pilotPriceForSetup(plan, true));
@@ -46,11 +46,35 @@ public class GePriceInputListenerTest
 	public void missingOrInvalidPlanPriceDoesNotFillAnInput()
 	{
 		TimeArbitrageResponse.Opportunity plan = new TimeArbitrageResponse.Opportunity();
-		plan.expectedBuyGp = 0L;
+		plan.expectedBuyGp = 0.0;
 
 		assertEquals(0L, GePriceInputListener.pilotPriceForSetup(null, false));
 		assertEquals(0L, GePriceInputListener.pilotPriceForSetup(plan, false));
 		assertEquals(0L, GePriceInputListener.pilotPriceForSetup(plan, true));
+	}
+
+	@Test
+	public void truncatesFractionalPilotPricesToWholeGp()
+	{
+		TimeArbitrageResponse.Opportunity plan = new TimeArbitrageResponse.Opportunity();
+		plan.expectedBuyGp = 1.07;
+		plan.expectedSellGp = 2.23;
+
+		assertEquals(1L, GePriceInputListener.pilotPriceForSetup(plan, false));
+		assertEquals(2L, GePriceInputListener.pilotPriceForSetup(plan, true));
+	}
+
+	@Test
+	public void pilotOnlyHotkeyDoesNotConsumeBuyQuantityPrompt()
+	{
+		assertTrue(GePriceInputListener.handlesHotkeyInput(false, true,
+			GePriceInputListener.InputType.PRICE));
+		assertFalse(GePriceInputListener.handlesHotkeyInput(false, true,
+			GePriceInputListener.InputType.QUANTITY));
+		assertTrue(GePriceInputListener.handlesHotkeyInput(true, true,
+			GePriceInputListener.InputType.QUANTITY));
+		assertFalse(GePriceInputListener.handlesHotkeyInput(false, false,
+			GePriceInputListener.InputType.PRICE));
 	}
 
 	@Test

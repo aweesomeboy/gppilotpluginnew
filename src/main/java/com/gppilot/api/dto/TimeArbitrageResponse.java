@@ -35,18 +35,18 @@ public class TimeArbitrageResponse
 		public Integer wins;
 		public Double winPct;
 		public Double avgNetPct;
-		public Long avgNetGp;
+		public Double avgNetGp;
 		public Double worstNetPct;
 		public Integer lostOver5Count;
 		public Double lostOver5Pct;
 		public Double averageLossPct;
 		public Integer buyHour;
 		public Integer sellHour;
-		public Long expectedBuyGp;
-		public Long expectedSellGp;
-		public Long expectedNetGp;
+		public Double expectedBuyGp;
+		public Double expectedSellGp;
+		public Double expectedNetGp;
 		public Double expectedNetPct;
-		public Long perLimit;
+		public Double perLimit;
 		public List<String> last14;
 		public List<Double> hourProfile;
 	}

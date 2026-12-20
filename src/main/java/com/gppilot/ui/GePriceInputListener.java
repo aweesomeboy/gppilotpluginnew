@@ -118,7 +118,8 @@ public final class GePriceInputListener implements KeyListener
 	{
 		InputContext selected = currentInput;
 		Keybind hotkey = config.slotPriceHotkey();
-		if (selected == null || !config.slotTrackerEnabled() && selected.pilotPlan == null
+		if (selected == null || !handlesHotkeyInput(config.slotTrackerEnabled(),
+			selected.pilotPlan != null, selected.inputType)
 			|| selected.pilotPlan != pilotPlan || hotkey == null || !hotkey.matches(event))
 		{
 			return;
@@ -143,6 +144,11 @@ public final class GePriceInputListener implements KeyListener
 		}
 
 		clientThread.invokeLater(() -> fillIfStillInPrompt(selected));
+	}
+
+	static boolean handlesHotkeyInput(boolean trackerEnabled, boolean pilotEnabled, InputType inputType)
+	{
+		return trackerEnabled || pilotEnabled && inputType == InputType.PRICE;
 	}
 
 	@Override
@@ -186,8 +192,8 @@ public final class GePriceInputListener implements KeyListener
 		{
 			return 0;
 		}
-		Long price = isSell ? opportunity.expectedSellGp : opportunity.expectedBuyGp;
-		return price == null || price <= 0 ? 0 : price;
+		Double price = isSell ? opportunity.expectedSellGp : opportunity.expectedBuyGp;
+		return positiveValue(price);
 	}
 
 	private static long pilotPriceForSetup(PilotPlan plan, boolean isSell)
@@ -195,9 +201,9 @@ public final class GePriceInputListener implements KeyListener
 		return isSell ? plan.expectedSellGp : plan.expectedBuyGp;
 	}
 
-	private static long positiveValue(Long value)
+	private static long positiveValue(Double value)
 	{
-		return value == null || value <= 0 ? 0 : value;
+		return value == null || value <= 0 ? 0 : value.longValue();
 	}
 
 	private void fillIfStillInPrompt(InputContext selected)

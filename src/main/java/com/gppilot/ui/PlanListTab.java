@@ -268,12 +268,11 @@ public final class PlanListTab extends JPanel
 				details.setOpaque(false);
 				JPanel facts = new JPanel(new GridLayout(0, 2, 4, 2));
 				facts.setOpaque(false);
-				addFact(facts, "Historical net", gp(opportunity.avgNetGp));
-				addFact(facts, "Average net", percent(opportunity.avgNetPct));
+				addFact(facts, "Expected net", gp(opportunity.expectedNetGp));
+				addFact(facts, "Expected net %", percent(opportunity.expectedNetPct));
 				addFact(facts, "Trades / wins", number(opportunity.trades) + " / " + number(opportunity.wins));
 				addFact(facts, "24h volume", number(opportunity.volume24h));
 				addFact(facts, "Buy limit", number(opportunity.buyLimit));
-				addFact(facts, "Expected net", gp(opportunity.expectedNetGp));
 				addFact(facts, "Buy time", planHour(opportunity.buyHour));
 				addFact(facts, "Sell time", planHour(opportunity.sellHour));
 				details.add(facts, BorderLayout.CENTER);

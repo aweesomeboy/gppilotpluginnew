@@ -52,6 +52,8 @@ public final class GpPilotClient
 	static final long CACHE_TTL_MILLIS = 60_000L;
 	static final long ALERT_CACHE_TTL_MILLIS = 5_000L;
 	static final long TIME_ARBITRAGE_CACHE_TTL_MILLIS = 15 * 60_000L;
+	private static final long TIME_ARBITRAGE_READ_TIMEOUT_SECONDS = 30;
+	private static final long TIME_ARBITRAGE_CALL_TIMEOUT_SECONDS = 35;
 	static final int MAX_CACHE_ENTRIES = 50;
 	private static final int MAX_RECOMMENDATION_RESPONSE_BYTES = 4096;
 	private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
@@ -97,6 +99,7 @@ public final class GpPilotClient
 	}
 
 	private final OkHttpClient client;
+	private final OkHttpClient timeArbitrageClient;
 	private final Gson gson;
 	private final String baseUrl;
 	private final LongSupplier clock;
@@ -118,6 +121,10 @@ public final class GpPilotClient
 	GpPilotClient(OkHttpClient client, Gson gson, String baseUrl, LongSupplier clock)
 	{
 		this.client = client;
+		this.timeArbitrageClient = client == null ? null : client.newBuilder()
+			.readTimeout(TIME_ARBITRAGE_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+			.callTimeout(TIME_ARBITRAGE_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+			.build();
 		this.gson = gson;
 		this.baseUrl = baseUrl;
 		this.clock = clock;
@@ -388,7 +395,9 @@ public final class GpPilotClient
 					? reusableFlight : inFlight.get(key);
 				if (flight == null)
 				{
-					Call call = client.newCall(new Request.Builder().url(url).get().build());
+					OkHttpClient requestClient = "time-arbitrage".equals(endpoint)
+						? timeArbitrageClient : client;
+					Call call = requestClient.newCall(new Request.Builder().url(url).get().build());
 					flight = new InFlight(key, call, cacheTtlMillis(endpoint));
 					inFlight.put(key, flight);
 					startCall = true;

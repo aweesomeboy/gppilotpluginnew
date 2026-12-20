@@ -19,6 +19,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import okhttp3.OkHttpClient;
@@ -163,6 +164,44 @@ public class GpPilotClientCacheTest
 		await(cached, 1);
 
 		assertEquals("One shared feed request should serve repeated panel refreshes", 1, requestCount.get());
+	}
+
+	@Test
+	public void allowsTimeArbitrageFeedToExceedTheGeneralReadTimeout()
+	{
+		CountDownLatch requestStarted = new CountDownLatch(1);
+		CountDownLatch allowResponse = new CountDownLatch(1);
+		handler = exchange -> {
+			requestStarted.countDown();
+			await(allowResponse, 5);
+			respond(exchange, 200, "{\"items\":[]}");
+		};
+		GpPilotClient client = client(System::currentTimeMillis);
+		CountDownLatch response = new CountDownLatch(1);
+		AtomicBoolean success = new AtomicBoolean();
+		client.fetchTimeArbitrage(result -> {
+			success.set(result.isSuccess());
+			response.countDown();
+		});
+
+		await(requestStarted, 3);
+		try
+		{
+			assertFalse("The plan feed should outlast the general two-second read timeout",
+				response.await(2_200, TimeUnit.MILLISECONDS));
+		}
+		catch (InterruptedException e)
+		{
+			Thread.currentThread().interrupt();
+			fail("Interrupted waiting for the plan feed response");
+		}
+		finally
+		{
+			allowResponse.countDown();
+		}
+
+		await(response, 3);
+		assertTrue("The delayed plan feed response should succeed", success.get());
 	}
 
 	@Test

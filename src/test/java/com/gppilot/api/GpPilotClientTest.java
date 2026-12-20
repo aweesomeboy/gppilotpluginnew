@@ -145,15 +145,19 @@ public class GpPilotClientTest
 	{
 		String json = "{\"generatedAt\":\"2026-12-19T16:00:00Z\",\"priceUpdatedAt\":\"2026-12-19T15:00:00Z\","
 			+ "\"stale\":false,\"total\":1,\"count\":1,\"items\":[{\"id\":4151,\"name\":\"Abyssal whip\","
-			+ "\"expectedBuyGp\":1200000,\"expectedSellGp\":1240000,\"avgNetGp\":18000,\"avgNetPct\":1.5,"
-			+ "\"trades\":40,\"wins\":30,\"buyLimit\":70,\"volume24h\":1000}]}";
+			+ "\"expectedBuyGp\":1200000,\"expectedSellGp\":1240000,\"expectedNetGp\":18000,"
+			+ "\"expectedNetPct\":1.5,\"trades\":40,\"wins\":30,\"winPct\":75,"
+			+ "\"buyLimit\":70,\"volume24h\":1000,\"buyHour\":20,\"sellHour\":21}]}";
 		TimeArbitrageResponse response = new Gson().fromJson(json, TimeArbitrageResponse.class);
 
 		assertEquals(Integer.valueOf(1), response.count);
 		assertEquals(Integer.valueOf(4151), response.items.get(0).id);
 		assertEquals(Long.valueOf(1_200_000), response.items.get(0).expectedBuyGp);
 		assertEquals(Long.valueOf(1_240_000), response.items.get(0).expectedSellGp);
-		assertNull(response.items.get(0).expectedNetGp);
+		assertEquals(Long.valueOf(18_000), response.items.get(0).expectedNetGp);
+		assertEquals(Double.valueOf(1.5), response.items.get(0).expectedNetPct);
+		assertEquals(Double.valueOf(75), response.items.get(0).winPct);
+		assertEquals(Integer.valueOf(20), response.items.get(0).buyHour);
 	}
 
 	private static String read(String name) throws IOException
